@@ -17,6 +17,7 @@ import { NOSTR_BUILD_UPLOAD_URL } from '../config/media'
 import { useMediaServerStore } from '../store/mediaServerStore'
 import type { MediaServerProtocol } from '../lib/media/types'
 import { ModerationSettings } from '../components/ModerationSettings'
+import { Link } from 'react-router-dom'
 
 const stateLabels: Record<RelayConnectionState, string> = {
   connected: 'Conectado',
@@ -408,6 +409,11 @@ export function Settings() {
             <option value="spanish">Solo español</option>
           </select>
         </label>
+      </div>
+      <div className="settings-section">
+        <h2>Privacidad</h2>
+        <p>Consulta qué información conserva el navegador y qué ven los relays y servidores de medios.</p>
+        <Link className="button-secondary" to="/privacidad">Abrir privacidad</Link>
       </div>
       <ModerationSettings />
     </section>

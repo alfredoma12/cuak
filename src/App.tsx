@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Link, Route, Routes, useLocation } from 'react-router-dom'
 import { LockKeyhole, Plus } from 'lucide-react'
 import { AuthScreen } from './components/AuthScreen'
@@ -8,13 +8,14 @@ import { ComposerModalHost } from './components/ComposerModalHost'
 import { RightRail } from './components/RightRail'
 import { Sidebar } from './components/Sidebar'
 import { Home } from './pages/Home'
-import { Settings } from './pages/Settings'
-import { Thread } from './pages/Thread'
-import { ProfilePage } from './pages/Profile'
-import { ConnectionsPage } from './pages/Connections'
-import { Explore } from './pages/Explore'
-import { NotificationsPage } from './pages/Notifications'
-import { RulesPage } from './pages/Rules'
+const Settings = lazy(() => import('./pages/Settings').then((module) => ({ default: module.Settings })))
+const Thread = lazy(() => import('./pages/Thread').then((module) => ({ default: module.Thread })))
+const ProfilePage = lazy(() => import('./pages/Profile').then((module) => ({ default: module.ProfilePage })))
+const ConnectionsPage = lazy(() => import('./pages/Connections').then((module) => ({ default: module.ConnectionsPage })))
+const Explore = lazy(() => import('./pages/Explore').then((module) => ({ default: module.Explore })))
+const NotificationsPage = lazy(() => import('./pages/Notifications').then((module) => ({ default: module.NotificationsPage })))
+const RulesPage = lazy(() => import('./pages/Rules').then((module) => ({ default: module.RulesPage })))
+const PrivacyPage = lazy(() => import('./pages/Privacy').then((module) => ({ default: module.PrivacyPage })))
 import { RelayConnectionMonitor } from './hooks/useRelayMonitor'
 import { disposeAuthSession, useAuthStore } from './store/authStore'
 import { useThemeStore } from './store/themeStore'
@@ -23,11 +24,14 @@ import { useRelayStore } from './store/relayStore'
 import { useNip65RelayList } from './lib/nostr/nip65'
 import { useNotifications } from './hooks/useNotifications'
 import { useMuteListSync } from './hooks/useMuteListSync'
+import { useQueryClient } from '@tanstack/react-query'
+import { PwaStatus } from './components/PwaStatus'
 
 const pageTitles: Record<string, string> = {
   '/explorar': 'Explorar',
   '/notificaciones': 'Notificaciones',
   '/reglas': 'Reglas de Cuak',
+  '/privacidad': 'Privacidad',
 }
 
 function AppLayout() {
@@ -42,6 +46,7 @@ function AppLayout() {
   const clearSession = useAuthStore((state) => state.clearSession)
   const notifications = useNotifications(session?.pubkey)
   useMuteListSync()
+  const queryClient = useQueryClient()
   const [authMessage, setAuthMessage] = useState('')
   const [sessionError, setSessionError] = useState('')
 
@@ -68,10 +73,22 @@ function AppLayout() {
         )
       } finally {
         clearSession()
+        queryClient.clear()
+        localStorage.removeItem('cuak-notifications')
+        localStorage.removeItem('cuak-contact-lists')
+        if ('caches' in window) {
+          void caches.keys().then((names) =>
+            Promise.all(
+              names
+                .filter((name) => name.includes('cuak-data') || name.includes('runtime'))
+                .map((name) => caches.delete(name)),
+            ),
+          )
+        }
         setAuthMessage(message)
       }
     },
-    [clearSession],
+    [clearSession, queryClient],
   )
 
   useEffect(() => {
@@ -98,7 +115,7 @@ function AppLayout() {
     }
   }, [session, lockSession])
 
-  if (!session && !readOnly && pathname !== '/reglas') {
+  if (!session && !readOnly && pathname !== '/reglas' && pathname !== '/privacidad') {
     return (
       <AuthScreen
         message={authMessage}
@@ -152,29 +169,37 @@ function AppLayout() {
             </div>
           )}
           {sessionError && <p className="session-error" role="alert">{sessionError}</p>}
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/explorar" element={<Explore />} />
-            <Route
-              path="/notificaciones"
-              element={
-                <NotificationsPage
-                  notifications={notifications}
-                  onLogin={() => useAuthStore.setState({ readOnly: false })}
-                />
-              }
-            />
-            <Route path="/ajustes" element={<Settings />} />
-            <Route path="/reglas" element={<RulesPage />} />
-            <Route path="/nota/:id" element={<Thread />} />
-            <Route path="/perfil" element={<ProfilePage />} />
-            <Route path="/perfil/:id" element={<ProfilePage />} />
-            <Route path="/perfil/:id/seguidores" element={<ConnectionsPage kind="followers" />} />
-            <Route path="/perfil/:id/siguiendo" element={<ConnectionsPage kind="following" />} />
-            <Route path="*" element={<Home />} />
-          </Routes>
+          <PwaStatus />
+          <Suspense
+            fallback={<div className="route-loading" role="status">Cargando…</div>}
+          >
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/explorar" element={<Explore />} />
+              <Route
+                path="/notificaciones"
+                element={
+                  <NotificationsPage
+                    notifications={notifications}
+                    onLogin={() => useAuthStore.setState({ readOnly: false })}
+                  />
+                }
+              />
+              <Route path="/ajustes" element={<Settings />} />
+              <Route path="/reglas" element={<RulesPage />} />
+              <Route path="/privacidad" element={<PrivacyPage />} />
+              <Route path="/nota/:id" element={<Thread />} />
+              <Route path="/perfil" element={<ProfilePage />} />
+              <Route path="/perfil/:id" element={<ProfilePage />} />
+              <Route path="/perfil/:id/seguidores" element={<ConnectionsPage kind="followers" />} />
+              <Route path="/perfil/:id/siguiendo" element={<ConnectionsPage kind="following" />} />
+              <Route path="*" element={<Home />} />
+            </Routes>
+          </Suspense>
           <footer className="app-content-footer">
             <Link to="/reglas">Reglas y reportes</Link>
+            <span aria-hidden="true"> · </span>
+            <Link to="/privacidad">Privacidad</Link>
           </footer>
         </main>
         <RightRail />

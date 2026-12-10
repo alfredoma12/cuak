@@ -5,10 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run check:deployment && tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit --pretty",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:deployment": "node scripts/checkDeploymentConfig.mjs",
+    "audit:production": "npm audit --omit=dev --audit-level=high",
+    "icons:pwa": "node scripts/generate-pwa-icons.mjs",
+    "lighthouse": "npm run preview -- --host 127.0.0.1"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.0.0",
@@ -25,9 +29,12 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "lighthouse": "^12.8.2",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0",
     "vite": "^6.0.0",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^4.1.12"
   }
 }

@@ -1,0 +1,47 @@
+name: Deploy Cuak to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    env:
+      VITE_BASE_PATH: ${{ vars.CUAK_BASE_PATH || format('/{0}/', github.event.repository.name) }}
+      VITE_MODERATION_LEGAL_CONTACT: ${{ vars.MODERATION_LEGAL_CONTACT }}
+      VITE_REPOSITORY_HISTORY_URL: ${{ vars.REPOSITORY_HISTORY_URL }}
+      VITE_CUSTOM_DOMAIN: ${{ vars.CUAK_CUSTOM_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run audit:production
+      - run: npm run icons:pwa
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -3762,3 +3762,52 @@ a:hover {
     padding-left: 12px;
   }
 }
+
+.route-loading {
+  min-height: 40vh;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.pwa-status {
+  position: relative;
+  z-index: 20;
+}
+
+.pwa-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 12px 0;
+  padding: 9px 10px;
+  color: var(--ink);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.pwa-banner .button-primary,
+.pwa-banner .button-secondary {
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.pwa-banner button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.pwa-ios-note {
+  margin: 8px 12px 0;
+  padding: 8px 10px;
+  color: var(--muted);
+  background: var(--surface-soft);
+  border-radius: 8px;
+  font-size: 11px;
+}

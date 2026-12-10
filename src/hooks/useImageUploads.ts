@@ -1,7 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { processImageFile } from '../lib/media/imageProcessing'
-import { uploadImageWithFallback } from '../lib/media/upload'
-import { validateImageHeader } from '../lib/media/imageValidation'
 import type {
   ImagePurpose,
   ProcessedImage,
@@ -76,6 +73,7 @@ export function useImageUploads() {
         error: '',
       }))
       try {
+        const { uploadImageWithFallback } = await import('../lib/media/upload')
         const uploaded = await uploadImageWithFallback(
           processed,
           servers,
@@ -177,8 +175,10 @@ export function useImageUploads() {
         }
         setItems((current) => [...current, pending])
         try {
+          const { validateImageHeader } = await import('../lib/media/imageValidation')
           const header = new Uint8Array(await file.slice(0, 16).arrayBuffer())
           validateImageHeader(header, file.size)
+          const { processImageFile } = await import('../lib/media/imageProcessing')
           const processed = await processImageFile(file, purpose, controller.signal)
           if (controller.signal.aborted) continue
           const previewUrl = URL.createObjectURL(processed.blob)

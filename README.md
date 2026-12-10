@@ -172,3 +172,37 @@ marca de contenido sensible usa `content-warning` de
 El servidor ve la IP y las imágenes subidas se vuelven públicas; pueden ser
 difíciles o imposibles de borrar. La app muestra este aviso antes de la primera
 subida.
+
+## PWA y despliegue
+
+Cuak genera un manifest y un service worker con `vite-plugin-pwa`. El worker
+precarga solo el shell estático (HTML, JS, CSS e iconos). No precachea relays,
+imágenes de terceros, búsquedas, verificaciones NIP-05/NIP-11 ni datos de usuario.
+La página `offline.html` sirve como navegación de respaldo sin conexión.
+
+Regenera los iconos reproducibles desde `public/pato.png`:
+
+```bash
+npm run icons:pwa
+```
+
+En GitHub Pages:
+
+1. Abre **Settings > Pages** y selecciona **GitHub Actions**.
+2. Configura la variable `MODERATION_LEGAL_CONTACT` con una dirección real.
+3. Opcionalmente configura `CUAK_BASE_PATH` con el subdirectorio de Pages. Sin
+   esta variable, el workflow usa `/<nombre-del-repositorio>/`.
+4. Para dominio propio, configura `CUAK_CUSTOM_DOMAIN` y usa `CUAK_BASE_PATH=/`.
+5. El workflow puede ejecutarse en cada push a `main` o manualmente.
+
+El workflow ejecuta `npm ci`, typecheck, pruebas, auditoría de dependencias de
+producción y build. El build falla si el contacto legal sigue siendo
+`legal@cuak.app` o está vacío.
+
+GitHub Pages no admite cabeceras HTTP personalizadas. Cuak añade la CSP al
+`<meta>` de `index.html`. `frame-ancestors` no es compatible con CSP por meta;
+si se usa otro hosting que sí permite cabeceras, conviene bloquear frames desde
+la cabecera HTTP.
+
+Las rutas usan `HashRouter`, así que enlaces como `/#/nota/<id>`,
+`/#/perfil/<id>` y `/#/explorar?tag=nostr` funcionan al abrirlos de forma fría.

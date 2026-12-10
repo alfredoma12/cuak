@@ -56,3 +56,11 @@ export const MODERATION_LEGAL_CONTACT =
 export const REPOSITORY_HISTORY_URL =
   import.meta.env.VITE_REPOSITORY_HISTORY_URL ??
   'https://github.com/search?q=Cuak+Nostr&type=repositories'
+
+export function isValidDeploymentLegalContact(value: string | undefined): boolean {
+  return Boolean(
+    value?.trim() &&
+    value.trim() !== 'legal@cuak.app' &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()),
+  )
+}
