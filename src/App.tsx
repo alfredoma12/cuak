@@ -1,0 +1,220 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link, Route, Routes, useLocation } from 'react-router-dom'
+import { LockKeyhole, Plus } from 'lucide-react'
+import { AuthScreen } from './components/AuthScreen'
+import { MobileHeader } from './components/MobileHeader'
+import { MobileNav } from './components/MobileNav'
+import { ComposerModalHost } from './components/ComposerModalHost'
+import { RightRail } from './components/RightRail'
+import { Sidebar } from './components/Sidebar'
+import { Home } from './pages/Home'
+import { Settings } from './pages/Settings'
+import { Thread } from './pages/Thread'
+import { ProfilePage } from './pages/Profile'
+import { ConnectionsPage } from './pages/Connections'
+import { Explore } from './pages/Explore'
+import { NotificationsPage } from './pages/Notifications'
+import { RulesPage } from './pages/Rules'
+import { RelayConnectionMonitor } from './hooks/useRelayMonitor'
+import { disposeAuthSession, useAuthStore } from './store/authStore'
+import { useThemeStore } from './store/themeStore'
+import { useComposerStore, type ComposerIntent } from './store/composerStore'
+import { useRelayStore } from './store/relayStore'
+import { useNip65RelayList } from './lib/nostr/nip65'
+import { useNotifications } from './hooks/useNotifications'
+import { useMuteListSync } from './hooks/useMuteListSync'
+
+const pageTitles: Record<string, string> = {
+  '/explorar': 'Explorar',
+  '/notificaciones': 'Notificaciones',
+  '/reglas': 'Reglas de Cuak',
+}
+
+function AppLayout() {
+  const { pathname } = useLocation()
+  const session = useAuthStore((state) => state.session)
+  const configuredRelays = useRelayStore((state) => state.relays)
+  const setUserRelayList = useRelayStore((state) => state.setUserRelayList)
+  const clearUserRelayList = useRelayStore((state) => state.clearUserRelayList)
+  const relayListQuery = useNip65RelayList(session?.pubkey, configuredRelays)
+  const readOnly = useAuthStore((state) => state.readOnly)
+  const enterReadOnly = useAuthStore((state) => state.enterReadOnly)
+  const clearSession = useAuthStore((state) => state.clearSession)
+  const notifications = useNotifications(session?.pubkey)
+  useMuteListSync()
+  const [authMessage, setAuthMessage] = useState('')
+  const [sessionError, setSessionError] = useState('')
+
+  useEffect(() => {
+    clearUserRelayList()
+  }, [session?.pubkey, clearUserRelayList])
+
+  useEffect(() => {
+    if (session && relayListQuery.data) {
+      setUserRelayList(session.pubkey, relayListQuery.data.read, relayListQuery.data.write)
+    }
+  }, [relayListQuery.data, session, setUserRelayList])
+
+  const lockSession = useCallback(
+    async (message = '') => {
+      const currentSession = useAuthStore.getState().session
+      try {
+        await disposeAuthSession(currentSession)
+      } catch (error) {
+        setSessionError(
+          error instanceof Error
+            ? `No se pudo cerrar el firmante correctamente: ${error.message}`
+            : 'No se pudo cerrar el firmante correctamente.',
+        )
+      } finally {
+        clearSession()
+        setAuthMessage(message)
+      }
+    },
+    [clearSession],
+  )
+
+  useEffect(() => {
+    if (!session) return
+    let timeout = 0
+    const resetInactivityTimer = () => {
+      window.clearTimeout(timeout)
+      timeout = window.setTimeout(() => {
+        void lockSession('Sesión bloqueada por inactividad. Desbloquea tu cuenta para continuar.')
+      }, 15 * 60 * 1000)
+    }
+
+    const activityEvents = ['pointerdown', 'keydown', 'touchstart']
+    activityEvents.forEach((eventName) =>
+      window.addEventListener(eventName, resetInactivityTimer, { passive: true }),
+    )
+    resetInactivityTimer()
+
+    return () => {
+      window.clearTimeout(timeout)
+      activityEvents.forEach((eventName) =>
+        window.removeEventListener(eventName, resetInactivityTimer),
+      )
+    }
+  }, [session, lockSession])
+
+  if (!session && !readOnly && pathname !== '/reglas') {
+    return (
+      <AuthScreen
+        message={authMessage}
+        onExplore={() => {
+          setAuthMessage('')
+          enterReadOnly()
+        }}
+      />
+    )
+  }
+
+  const onLogout = () => {
+    setSessionError('')
+    void lockSession()
+  }
+
+  const requireAuth = () => {
+    setAuthMessage('Inicia sesión para publicar e interactuar con notas.')
+    useAuthStore.setState({ readOnly: false })
+  }
+  const requestComposer = (intent: ComposerIntent) => {
+    useComposerStore.getState().openComposer(intent)
+    if (!session) requireAuth()
+  }
+
+  return (
+    <>
+      <a className="skip-link" href="#main-content">Saltar al contenido</a>
+      <RelayConnectionMonitor />
+      <div className="app-layout">
+        <Sidebar
+          onCompose={() => requestComposer({ kind: 'note' })}
+          unreadNotifications={notifications.unreadCount}
+          onLogin={() => {
+            setAuthMessage('')
+            useAuthStore.setState({ readOnly: false })
+          }}
+          onLogout={onLogout}
+        />
+        <main className="main-column" id="main-content">
+          <MobileHeader
+            onLogin={() => {
+              if (!session) useAuthStore.setState({ readOnly: false })
+            }}
+          />
+          {session && !session.backupConfirmed && (
+            <div className="backup-reminder" role="alert">
+              <LockKeyhole aria-hidden="true" size={17} />
+              <span>Aún no confirmaste que guardaste una copia de tu llave.</span>
+              <button onClick={onLogout} type="button">Revisar respaldo</button>
+            </div>
+          )}
+          {sessionError && <p className="session-error" role="alert">{sessionError}</p>}
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/explorar" element={<Explore />} />
+            <Route
+              path="/notificaciones"
+              element={
+                <NotificationsPage
+                  notifications={notifications}
+                  onLogin={() => useAuthStore.setState({ readOnly: false })}
+                />
+              }
+            />
+            <Route path="/ajustes" element={<Settings />} />
+            <Route path="/reglas" element={<RulesPage />} />
+            <Route path="/nota/:id" element={<Thread />} />
+            <Route path="/perfil" element={<ProfilePage />} />
+            <Route path="/perfil/:id" element={<ProfilePage />} />
+            <Route path="/perfil/:id/seguidores" element={<ConnectionsPage kind="followers" />} />
+            <Route path="/perfil/:id/siguiendo" element={<ConnectionsPage kind="following" />} />
+            <Route path="*" element={<Home />} />
+          </Routes>
+          <footer className="app-content-footer">
+            <Link to="/reglas">Reglas y reportes</Link>
+          </footer>
+        </main>
+        <RightRail />
+      </div>
+      <MobileNav unreadNotifications={notifications.unreadCount} />
+      <button
+        aria-label="Crear una publicación"
+        className="mobile-compose-button"
+        onClick={() => requestComposer({ kind: 'note' })}
+        title="Crear una publicación"
+        type="button"
+      >
+        <Plus aria-hidden="true" size={26} strokeWidth={2} />
+      </button>
+      <ComposerModalHost onRequireAuth={requireAuth} />
+      <span aria-live="polite" className="sr-only">
+        {pageTitles[pathname] ? `Sección: ${pageTitles[pathname]}` : ''}
+      </span>
+    </>
+  )
+}
+
+export default function App() {
+  const session = useAuthStore((state) => state.session)
+  const readOnly = useAuthStore((state) => state.readOnly)
+  const preference = useThemeStore((state) => state.preference)
+
+  useEffect(() => {
+    const root = document.documentElement
+    if (preference === 'system') root.removeAttribute('data-theme')
+    else root.dataset.theme = preference
+  }, [preference])
+
+  useEffect(() => {
+    if (!session && !readOnly) return
+    return () => {
+      if (session?.privateKey) session.privateKey.fill(0)
+      if (session?.bunkerClientKey) session.bunkerClientKey.fill(0)
+    }
+  }, [session, readOnly])
+
+  return <AppLayout />
+}

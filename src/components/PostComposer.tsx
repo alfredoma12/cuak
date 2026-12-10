@@ -1,0 +1,525 @@
+import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { decode, neventEncode, npubEncode } from 'nostr-tools/nip19'
+import type { Event, EventTemplate, VerifiedEvent } from 'nostr-tools/pure'
+import { Image, X } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { AuthenticationRequiredError, useNostrPublish } from '../hooks/useNostrPublish'
+import { forgetLocallyPublishedEvent, markLocallyPublishedEvent } from '../hooks/useFeed'
+import { isRootPost } from '../lib/nostr/validation'
+import type { ThreadData } from '../lib/nostr/events'
+import { prependFeedEvents, removeFeedEvent } from '../lib/nostr/feedCache'
+import { PublishFailure } from '../lib/nostr/publish'
+import { useComposerStore, type ComposerIntent } from '../store/composerStore'
+import { useMentionStore } from '../store/mentionStore'
+import { useAuthStore } from '../store/authStore'
+import { useRelayStore } from '../store/relayStore'
+import { useImageUploads } from '../hooks/useImageUploads'
+import { Post } from './Post'
+
+const MAX_NOTE_LENGTH = 500
+
+function sortedEvents(events: Event[]) {
+  const unique = new Map(events.map((event) => [event.id, event]))
+  return [...unique.values()].sort(
+    (a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id),
+  )
+}
+
+function updateOptimisticCaches(
+  queryClient: ReturnType<typeof useQueryClient>,
+  relays: string[],
+  intent: ComposerIntent,
+  event: VerifiedEvent,
+  add: boolean,
+) {
+  if (event.kind === 1 && isRootPost(event)) {
+    if (add) markLocallyPublishedEvent(event.id)
+    else forgetLocallyPublishedEvent(event.id)
+    if (add) prependFeedEvents(queryClient, relays, [event])
+    else removeFeedEvent(queryClient, relays, event.id)
+  }
+
+  if (intent.kind === 'reply') {
+    queryClient.setQueriesData<ThreadData>(
+      { queryKey: ['nostr-thread'] },
+      (current) => {
+        if (!current || current.target.id !== intent.event.id) return current
+        return {
+          ...current,
+          replies: add
+            ? sortedEvents([...current.replies, event]).reverse()
+            : current.replies.filter((reply) => reply.id !== event.id),
+        }
+      },
+    )
+  }
+}
+
+function tagsForText(content: string): string[][] {
+  const tags: string[][] = []
+  const hashtags = new Set<string>()
+  for (const match of content.matchAll(/#([\p{L}\p{N}_]+)/gu)) {
+    hashtags.add(match[1].normalize('NFKC').toLowerCase())
+  }
+  for (const hashtag of hashtags) tags.push(['t', hashtag])
+
+  const pubkeys = new Set<string>()
+  for (const match of content.matchAll(/nostr:(npub1[0-9a-z]+|nprofile1[0-9a-z]+)/gi)) {
+    try {
+      const pointer = decode(match[1])
+      if (pointer.type === 'npub') pubkeys.add(pointer.data)
+      else if (pointer.type === 'nprofile') pubkeys.add(pointer.data.pubkey)
+    } catch {
+      continue
+    }
+  }
+  for (const pubkey of pubkeys) tags.push(['p', pubkey])
+  return tags
+}
+
+function tagsForReply(event: Event): string[][] {
+  const eTags = event.tags.filter(
+    (tag) => tag[0] === 'e' && tag[1] && tag[3] !== 'mention',
+  )
+  const rootId = eTags.find((tag) => tag[3] === 'root')?.[1] ?? eTags[0]?.[1] ?? event.id
+  const pubkeys = new Set(
+    event.tags.filter((tag) => tag[0] === 'p' && tag[1]).map((tag) => tag[1]),
+  )
+  pubkeys.add(event.pubkey)
+  return [
+    ['e', rootId, '', 'root'],
+    ['e', event.id, '', 'reply'],
+    ...[...pubkeys].map((pubkey) => ['p', pubkey]),
+  ]
+}
+
+function mentionMatch(value: string, caret: number) {
+  const beforeCaret = value.slice(0, caret)
+  const match = /(?:^|\s)@([\p{L}\p{N}_.-]*)$/u.exec(beforeCaret)
+  if (!match) return null
+  const leadingSpace = match[0].length - match[1].length - 1
+  return {
+    query: match[1].toLocaleLowerCase(),
+    start: caret - match[0].length + leadingSpace,
+    end: caret,
+  }
+}
+
+export function PostComposer({
+  intent,
+  modal = false,
+  onClose,
+  onRequireAuth,
+}: {
+  intent: ComposerIntent
+  modal?: boolean
+  onClose?: () => void
+  onRequireAuth: () => void
+}) {
+  const queryClient = useQueryClient()
+  const session = useAuthStore((state) => state.session)
+  const relays = useRelayStore((state) => state.readRelays)
+  const draft = useComposerStore((state) => state.draft)
+  const setDraft = useComposerStore((state) => state.setDraft)
+  const candidates = useMentionStore((state) => state.candidates)
+  const { publish, retry } = useNostrPublish()
+  const uploads = useImageUploads()
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const imageInputRef = useRef<HTMLInputElement>(null)
+  const [mentionRange, setMentionRange] = useState<ReturnType<typeof mentionMatch>>(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [failedEvent, setFailedEvent] = useState<VerifiedEvent | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [sensitive, setSensitive] = useState(false)
+  const quoteUri = useMemo(
+    () =>
+      intent.kind === 'quote'
+        ? `nostr:${neventEncode({
+            id: intent.event.id,
+            author: intent.event.pubkey,
+            relays,
+          })}`
+        : '',
+    [intent, relays],
+  )
+  const contentWithoutImages =
+    intent.kind === 'quote'
+      ? `${draft}${draft ? '\n\n' : ''}${quoteUri}`
+      : draft
+  const uploadedImages = uploads.postItems.flatMap((item) =>
+    item.uploaded ? [{ item, image: item.uploaded }] : [],
+  )
+  const content = [
+    contentWithoutImages,
+    ...uploadedImages.map(({ image }) => image.url),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  const imetaTags = uploadedImages.map(({ item, image }) => [
+    'imeta',
+    `url ${image.url}`,
+    `m ${image.mime}`,
+    `x ${image.sha256}`,
+    `dim ${image.width}x${image.height}`,
+    ...(item.alt.trim() ? [`alt ${item.alt.trim()}`] : []),
+  ])
+  const tags = useMemo(() => {
+    let result: string[][]
+    if (intent.kind === 'reply') {
+      result = [...tagsForReply(intent.event), ...tagsForText(content)]
+    } else if (intent.kind === 'quote') {
+      result = [
+        ['q', intent.event.id, '', intent.event.pubkey],
+        ['p', intent.event.pubkey],
+        ...tagsForText(content),
+      ]
+    } else {
+      result = tagsForText(content)
+    }
+    return [
+      ...result,
+      ...imetaTags,
+      ...(sensitive ? [['content-warning']] : []),
+    ]
+  }, [content, imetaTags, intent, sensitive])
+  const suggestions = useMemo(() => {
+    if (!mentionRange) return []
+    return candidates
+      .filter((candidate) =>
+        `${candidate.name} ${candidate.npub}`
+          .toLocaleLowerCase()
+          .includes(mentionRange.query),
+      )
+      .slice(0, 5)
+  }, [candidates, mentionRange])
+
+  function applyOptimistic(event: VerifiedEvent) {
+    updateOptimisticCaches(queryClient, relays, intent, event, true)
+  }
+
+  function rollbackOptimistic(event: VerifiedEvent) {
+    updateOptimisticCaches(queryClient, relays, intent, event, false)
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (
+      !content.trim() ||
+      draft.length > MAX_NOTE_LENGTH ||
+      busy ||
+      uploads.isBusy ||
+      uploads.hasIncomplete
+    ) return
+    setError('')
+    setNotice('')
+    setFailedEvent(null)
+    setBusy(true)
+    const template: EventTemplate = {
+      kind: 1,
+      content,
+      tags,
+      created_at: Math.floor(Date.now() / 1000),
+    }
+    try {
+      await publish(template, {
+        onOptimistic: applyOptimistic,
+        onRollback: rollbackOptimistic,
+        onWarning: setNotice,
+      })
+      setDraft('')
+      setSensitive(false)
+      uploads.clear()
+      if (modal) onClose?.()
+    } catch (reason) {
+      if (reason instanceof AuthenticationRequiredError) {
+        onRequireAuth()
+      } else {
+        if (reason instanceof PublishFailure) setFailedEvent(reason.event)
+        setError(
+          reason instanceof Error ? reason.message : 'No se pudo publicar la nota.',
+        )
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function addImageFiles(files: FileList | File[]) {
+    if (!session) {
+      onRequireAuth()
+      return
+    }
+    void uploads.addFiles(files, 'post')
+  }
+
+  async function retryFailedPublication() {
+    if (!failedEvent || busy) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await retry(failedEvent, {
+        onOptimistic: applyOptimistic,
+        onRollback: rollbackOptimistic,
+        onWarning: setNotice,
+      })
+      setFailedEvent(null)
+      setDraft('')
+      setSensitive(false)
+      uploads.clear()
+      if (modal) onClose?.()
+    } catch (reason) {
+      if (reason instanceof AuthenticationRequiredError) onRequireAuth()
+      else setError(reason instanceof Error ? reason.message : 'No se pudo reintentar.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function insertMention(candidate: (typeof candidates)[number]) {
+    if (!mentionRange) return
+    const mention = `nostr:${npubEncode(candidate.pubkey)} `
+    const next =
+      draft.slice(0, mentionRange.start) + mention + draft.slice(mentionRange.end)
+    setDraft(next)
+    setMentionRange(null)
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current
+      if (!textarea) return
+      const position = mentionRange.start + mention.length
+      textarea.focus()
+      textarea.setSelectionRange(position, position)
+    })
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+      event.preventDefault()
+      event.currentTarget.form?.requestSubmit()
+    }
+  }
+
+  const remaining = MAX_NOTE_LENGTH - draft.length
+  return (
+    <form
+      aria-label={intent.kind === 'reply' ? 'Responder a la nota' : 'Compositor de publicaciones'}
+      className={`post-composer${modal ? ' is-modal-composer' : ''}`}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes('Files')) event.preventDefault()
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.files.length) return
+        event.preventDefault()
+        addImageFiles(event.dataTransfer.files)
+      }}
+      onPaste={(event) => {
+        const files = Array.from(event.clipboardData.items)
+          .filter((item) => item.kind === 'file')
+          .map((item) => item.getAsFile())
+          .filter((file): file is File => file !== null)
+        if (files.length > 0) {
+          event.preventDefault()
+          addImageFiles(files)
+        }
+      }}
+      onSubmit={submit}
+    >
+      <input
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        aria-label="Seleccionar imágenes"
+        className="sr-only"
+        multiple
+        onChange={(event) => {
+          if (event.currentTarget.files) addImageFiles(event.currentTarget.files)
+          event.currentTarget.value = ''
+        }}
+        ref={imageInputRef}
+        type="file"
+      />
+      {modal && (
+        <div className="composer-modal-heading">
+          <button
+            aria-label="Cerrar compositor"
+            className="composer-modal-close"
+            onClick={onClose}
+            type="button"
+          >
+            <X aria-hidden="true" size={19} />
+          </button>
+          <strong>
+            {intent.kind === 'reply'
+              ? 'Responder'
+              : intent.kind === 'quote'
+                ? 'Citar'
+                : 'Publicar'}
+          </strong>
+          <span />
+        </div>
+      )}
+      {intent.kind !== 'note' && (
+        <div className="composer-context">
+          <Post
+            event={intent.event}
+            interactive={false}
+            profile={undefined}
+            profiles={{}}
+            referencedEvents={{}}
+          />
+        </div>
+      )}
+      <div className="composer-editor">
+        <div aria-hidden="true" className="avatar composer-avatar">
+          {session?.displayName.slice(0, 1).toUpperCase() ?? '?'}
+        </div>
+        <div className="composer-content">
+          <label className="sr-only" htmlFor={modal ? 'modal-composer-text' : 'inline-composer-text'}>
+            ¿Qué está pasando?
+          </label>
+          <textarea
+            autoFocus={modal}
+            id={modal ? 'modal-composer-text' : 'inline-composer-text'}
+            maxLength={MAX_NOTE_LENGTH}
+            onChange={(change) => {
+              const next = change.currentTarget.value
+              setDraft(next)
+              setMentionRange(mentionMatch(next, change.currentTarget.selectionStart))
+            }}
+            onClick={() => {
+              if (!session) onRequireAuth()
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder={intent.kind === 'reply' ? 'Escribe tu respuesta' : '¿Qué está pasando?'}
+            readOnly={!session}
+            ref={textareaRef}
+            rows={3}
+            value={draft}
+          />
+          {suggestions.length > 0 && (
+            <ul aria-label="Menciones sugeridas" className="mention-suggestions" role="listbox">
+              {suggestions.map((candidate) => (
+                <li key={candidate.pubkey}>
+                  <button
+                    onMouseDown={(mouseEvent) => mouseEvent.preventDefault()}
+                    onClick={() => insertMention(candidate)}
+                    role="option"
+                    type="button"
+                  >
+                    <strong>{candidate.name}</strong>
+                    <span>@{candidate.npub.slice(0, 10)}…</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {intent.kind === 'quote' && (
+            <div className="quote-reference-note">Se añadirá la referencia verificable a esta nota.</div>
+          )}
+          {uploads.postItems.length > 0 && (
+            <div aria-label="Imágenes adjuntas" className="composer-attachments">
+              {uploads.postItems.map((item) => (
+                <div className="composer-attachment" key={item.id}>
+                  {item.previewUrl ? (
+                    <img alt={item.alt || item.name} src={item.previewUrl} />
+                  ) : (
+                    <span aria-label="Procesando imagen" className="composer-attachment-processing" />
+                  )}
+                  <button
+                    aria-label={`Quitar ${item.name}`}
+                    className="composer-attachment-remove"
+                    onClick={() => uploads.remove(item.id)}
+                    type="button"
+                  >
+                    <X aria-hidden="true" size={15} />
+                  </button>
+                  {item.status === 'uploading' && (
+                    <div className="composer-upload-progress">
+                      <progress
+                        aria-label={`Subiendo ${item.name}`}
+                        max={100}
+                        value={item.progress}
+                      />
+                      <button onClick={() => uploads.remove(item.id)} type="button">Cancelar</button>
+                    </div>
+                  )}
+                  {item.status === 'processing' && (
+                    <span className="composer-attachment-state" role="status">Procesando…</span>
+                  )}
+                  {item.status === 'ready' && (
+                    <label className="composer-attachment-alt">
+                      <span className="sr-only">Texto alternativo para {item.name}</span>
+                      <input
+                        onChange={(change) => uploads.updateAlt(item.id, change.currentTarget.value)}
+                        placeholder="Texto alternativo (opcional)"
+                        value={item.alt}
+                      />
+                    </label>
+                  )}
+                  {item.error && (
+                    <span className="composer-attachment-error" role="alert">
+                      {item.error}
+                      {item.processed && (
+                        <button onClick={() => uploads.retry(item.id)} type="button">Reintentar</button>
+                      )}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="composer-bottom">
+            <div aria-label="Adjuntos" className="composer-tools">
+              <button
+                aria-label="Añadir imágenes"
+                disabled={uploads.postItems.length >= 4}
+                onClick={() => imageInputRef.current?.click()}
+                title={uploads.postItems.length >= 4 ? 'Máximo 4 imágenes por nota' : 'Añadir imágenes'}
+                type="button"
+              >
+                <Image aria-hidden="true" size={17} />
+              </button>
+              <label className="composer-sensitive-toggle">
+                <input
+                  checked={sensitive}
+                  onChange={(change) => setSensitive(change.currentTarget.checked)}
+                  type="checkbox"
+                />
+                <span>Contenido sensible</span>
+              </label>
+            </div>
+            <div className="composer-submit-group">
+              <span
+                aria-live="polite"
+                className={`composer-char-count${remaining < 0 ? ' is-over-limit' : ''}`}
+              >
+                {draft.length}/{MAX_NOTE_LENGTH}
+              </span>
+              <button
+                className="button-primary composer-submit"
+                disabled={!content.trim() || remaining < 0 || busy || uploads.isBusy || uploads.hasIncomplete}
+                type="submit"
+              >
+                {uploads.isBusy ? 'Subiendo imágenes…' : busy ? 'Publicando…' : 'Publicar'}
+              </button>
+            </div>
+          </div>
+          {uploads.selectionError && (
+            <p className="composer-error" role="alert">{uploads.selectionError}</p>
+          )}
+          {error && (
+            <p className="composer-error" role="alert">
+              {error}
+              {failedEvent && (
+                <button onClick={() => void retryFailedPublication()} type="button">
+                  Reintentar
+                </button>
+              )}
+              {notice && <p className="post-action-notice" role="status">{notice}</p>}
+            </p>
+          )}
+          <p className="composer-shortcut">Ctrl/Cmd + Enter para publicar</p>
+        </div>
+      </div>
+    </form>
+  )
+}

@@ -1,0 +1,58 @@
+import blocklistData from './blocklist.json'
+
+type CuakBlocklistEntryFields = {
+  category: 'abuso sexual infantil' | 'amenazas directas' | 'violencia concreta' | 'doxxing' | 'estafa evidente'
+  date: string
+  reference: string
+}
+
+export type CuakBlocklistEntry = CuakBlocklistEntryFields & (
+  | { id: string; pubkey?: never }
+  | { pubkey: string; id?: never }
+)
+
+export const CUAK_BLOCKLIST: readonly CuakBlocklistEntry[] = blocklistData
+
+export const CUAK_DEFAULT_RULE_CATEGORIES = [
+  'Abuso sexual infantil',
+  'Amenazas directas y llamados concretos a la violencia',
+  'Doxxing',
+  'Estafas evidentes',
+] as const
+
+// Las opiniones, la ideología, el humor y la crítica política o al gobierno nunca son reglas de filtrado.
+export const CUAK_NEVER_FILTER_CATEGORIES = [
+  'opiniones',
+  'ideología',
+  'crítica política',
+  'crítica al gobierno',
+  'humor',
+] as const
+
+export const MODERATION_LIST_READ_QUORUM = 2
+export const MODERATION_SPAM_THRESHOLDS = {
+  hashtags: 8,
+  unknownMentions: 3,
+} as const
+export const MODERATION_LIST_LIMITS = {
+  entries: 1000,
+  wordCharacters: 128,
+  hashtagCharacters: 64,
+  tags: 5000,
+  encryptedContentCharacters: 1_000_000,
+} as const
+export const MODERATION_DEFAULTS = {
+  syncMode: 'encrypted',
+  sensitiveContentMode: 'prompt',
+  hideUnknownMedia: false,
+  hideHashtagSpam: false,
+  hideUnknownMentionSpam: false,
+  hideNoProfileSpam: false,
+  hideUnreadableContent: true,
+} as const
+export const RULES_LAST_UPDATED_ES = '10 de diciembre de 2026'
+export const MODERATION_LEGAL_CONTACT =
+  import.meta.env.VITE_MODERATION_LEGAL_CONTACT ?? 'legal@cuak.app'
+export const REPOSITORY_HISTORY_URL =
+  import.meta.env.VITE_REPOSITORY_HISTORY_URL ??
+  'https://github.com/search?q=Cuak+Nostr&type=repositories'

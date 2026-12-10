@@ -1,0 +1,387 @@
+import { useCallback, useMemo, useRef, useEffect, useState } from 'react'
+import { parse as parseNip27 } from 'nostr-tools/nip27'
+import { npubEncode } from 'nostr-tools/nip19'
+import { Virtuoso } from 'react-virtuoso'
+import { useQueryClient } from '@tanstack/react-query'
+import { CircleAlert, LoaderCircle, Radio } from 'lucide-react'
+import { FEED_PAGE_SIZE } from '../config/relays'
+import { PostComposer } from '../components/PostComposer'
+import { Post } from '../components/Post'
+import { useFeed } from '../hooks/useFeed'
+import { useProfiles } from '../hooks/useProfiles'
+import { useEngagements } from '../hooks/useEngagements'
+import { useReferencedEvents } from '../hooks/useReferencedEvents'
+import { getEmbeddedRepost } from '../lib/nostr/events'
+import { prependFeedEvents, removeFeedEvent } from '../lib/nostr/feedCache'
+import type { Event } from 'nostr-tools/pure'
+import { isRootPost } from '../lib/nostr/validation'
+import { useRelayStore } from '../store/relayStore'
+import { useAuthStore } from '../store/authStore'
+import { useMentionStore } from '../store/mentionStore'
+import { useContacts } from '../hooks/useContacts'
+import { useHomeFeedStore } from '../store/homeFeedStore'
+
+function SkeletonPost() {
+  return (
+    <div aria-hidden="true" className="post-skeleton">
+      <span className="skeleton-avatar" />
+      <span className="skeleton-lines">
+        <span />
+        <span />
+        <span />
+      </span>
+    </div>
+  )
+}
+
+export function Home() {
+  const queryClient = useQueryClient()
+  const relays = useRelayStore((state) => state.readRelays)
+  const setMentionCandidates = useMentionStore((state) => state.setCandidates)
+  const session = useAuthStore((state) => state.session)
+  const activeTab = useHomeFeedStore((state) => state.activeTab)
+  const setActiveTab = useHomeFeedStore((state) => state.setActiveTab)
+  const contacts = useContacts(session?.pubkey)
+  const followingAuthors = useMemo(
+    () => contacts.data?.pubkeys.slice(-500) ?? [],
+    [contacts.data?.pubkeys],
+  )
+  const forYouFeed = useFeed({
+    enabled: activeTab === 'forYou',
+  })
+  const followingFeed = useFeed({
+    authors: followingAuthors,
+    enabled: activeTab === 'following' && Boolean(session) && !contacts.isPending && followingAuthors.length > 0,
+    scope: 'following-feed',
+  })
+  const feed = activeTab === 'following' ? followingFeed : forYouFeed
+  const listEnd = useRef<HTMLDivElement>(null)
+  const pageFetchLocked = useRef(false)
+  const lastRequestedPageCount = useRef<number | null>(null)
+  const sentinelArmed = useRef(true)
+  const [visibleRange, setVisibleRange] = useState({ startIndex: 0, endIndex: 8 })
+  const pageCount = feed.data?.pages.length ?? 0
+
+  const requestNextPage = useCallback((force = false) => {
+    if (
+      !feed.hasNextPage ||
+      feed.isFetchingNextPage ||
+      pageFetchLocked.current ||
+      (!force && lastRequestedPageCount.current === pageCount)
+    ) {
+      return
+    }
+
+    pageFetchLocked.current = true
+    lastRequestedPageCount.current = pageCount
+    void feed.fetchNextPage().then(
+      () => {
+        pageFetchLocked.current = false
+      },
+      () => {
+        pageFetchLocked.current = false
+      },
+    )
+  }, [feed.fetchNextPage, feed.hasNextPage, feed.isFetchingNextPage, pageCount])
+
+  useEffect(() => {
+    lastRequestedPageCount.current = null
+    sentinelArmed.current = true
+  }, [relays.join('|')])
+
+  const profilePubkeys = useMemo(() => {
+    const visibleEvents = feed.events.slice(
+      visibleRange.startIndex,
+      visibleRange.endIndex + 1,
+    )
+    const pubkeys = new Set<string>()
+    for (const event of visibleEvents) {
+      pubkeys.add(event.pubkey)
+      const displayedEvent = getEmbeddedRepost(event) ?? event
+      pubkeys.add(displayedEvent.pubkey)
+      for (const block of parseNip27(displayedEvent.content)) {
+        if (block.type !== 'reference') continue
+        if ('pubkey' in block.pointer) pubkeys.add(block.pointer.pubkey)
+        else if ('author' in block.pointer && block.pointer.author) {
+          pubkeys.add(block.pointer.author)
+        }
+      }
+    }
+    return [...pubkeys]
+  }, [feed.events, visibleRange])
+  const profilesQuery = useProfiles(profilePubkeys)
+  const profiles = profilesQuery.data ?? {}
+  const mentionedPubkeys = useMemo(() => {
+    const pubkeys = new Set<string>()
+    for (const pubkey of contacts.data?.pubkeys ?? []) pubkeys.add(pubkey)
+    for (const event of feed.events) {
+      const displayedEvent = getEmbeddedRepost(event) ?? event
+      pubkeys.add(event.pubkey)
+      pubkeys.add(displayedEvent.pubkey)
+      for (const block of parseNip27(displayedEvent.content)) {
+        if (block.type !== 'reference') continue
+        if ('pubkey' in block.pointer) pubkeys.add(block.pointer.pubkey)
+        else if ('author' in block.pointer && block.pointer.author) {
+          pubkeys.add(block.pointer.author)
+        }
+      }
+    }
+    return [...pubkeys]
+  }, [contacts.data?.pubkeys, feed.events])
+  const visibleEvents = feed.events.slice(
+    visibleRange.startIndex,
+    visibleRange.endIndex + 1,
+  )
+  const displayedVisibleEvents = visibleEvents.map(
+    (event) => getEmbeddedRepost(event) ?? event,
+  )
+  const engagementIds = displayedVisibleEvents.map((event) => event.id)
+  const engagementsQuery = useEngagements(engagementIds)
+  const references = displayedVisibleEvents.flatMap((event) =>
+    event.tags
+      .filter((tag) => tag[0] === 'q' && tag[1])
+      .map((tag) => ({ id: tag[1], pubkey: tag[3] })),
+  )
+  const referencedQuery = useReferencedEvents(references)
+  const referencedEvents = useMemo(
+    () => Object.fromEntries((referencedQuery.data ?? []).map((event) => [event.id, event])),
+    [referencedQuery.data],
+  )
+
+  useEffect(() => {
+    const candidates = mentionedPubkeys.map((pubkey) => {
+      const profile = profiles[pubkey]
+      const name =
+        (typeof profile?.display_name === 'string' && profile.display_name.trim()) ||
+        (typeof profile?.name === 'string' && profile.name.trim()) ||
+        `${npubEncode(pubkey).slice(0, 10)}…`
+      return { pubkey, npub: npubEncode(pubkey), name }
+    })
+    setMentionCandidates(candidates)
+  }, [mentionedPubkeys, profiles, setMentionCandidates])
+
+  useEffect(() => {
+    const target = listEnd.current
+    if (!target) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        if (!entry) return
+        if (!entry.isIntersecting) {
+          sentinelArmed.current = true
+          return
+        }
+        if (!sentinelArmed.current) return
+        sentinelArmed.current = false
+        requestNextPage()
+      },
+      { rootMargin: '0px' },
+    )
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [requestNextPage])
+
+  const retryNextPage = () => requestNextPage(true)
+  const requireAuth = useCallback(() => {
+    useAuthStore.setState({ readOnly: false })
+  }, [])
+  const hideDeletedPost = useCallback(
+    (event: Event) => {
+      removeFeedEvent(
+        queryClient,
+        relays,
+        event.id,
+        activeTab === 'following' ? 'following-feed' : 'global-feed',
+        activeTab === 'following' ? followingAuthors : undefined,
+      )
+    },
+    [activeTab, followingAuthors, queryClient, relays],
+  )
+  const restoreDeletedPost = useCallback(
+    (event: Event) => {
+      if (!isRootPost(event) && event.kind !== 6) return
+      prependFeedEvents(
+        queryClient,
+        relays,
+        [event],
+        activeTab === 'following' ? 'following-feed' : 'global-feed',
+        activeTab === 'following' ? followingAuthors : undefined,
+      )
+    },
+    [activeTab, followingAuthors, queryClient, relays],
+  )
+
+  return (
+    <>
+      <header className="feed-header">
+        <div className="feed-title-row">
+          <div>
+            <h1>Inicio</h1>
+            <span className="sample-label">PUBLICACIONES DE LOS RELAYS</span>
+          </div>
+        </div>
+        <div aria-label="Tipo de feed" className="feed-tabs" role="tablist">
+          <button
+            aria-selected={activeTab === 'forYou'}
+            className={`feed-tab${activeTab === 'forYou' ? ' is-selected' : ''}`}
+            onClick={() => setActiveTab('forYou')}
+            role="tab"
+            type="button"
+          >
+            Para ti
+          </button>
+          <button
+            aria-selected={activeTab === 'following'}
+            className={`feed-tab${activeTab === 'following' ? ' is-selected' : ''}`}
+            onClick={() => setActiveTab('following')}
+            role="tab"
+            type="button"
+          >
+            Siguiendo
+          </button>
+        </div>
+      </header>
+      {activeTab === 'following' && !session && (
+        <section className="feed-state">
+          <h2>Inicia sesión para ver Siguiendo</h2>
+          <p>Este feed reúne las publicaciones de las cuentas que sigues.</p>
+          <button className="feed-retry-button" onClick={requireAuth} type="button">Iniciar sesión</button>
+        </section>
+      )}
+      {activeTab === 'following' && session && contacts.isPending && (
+        <div aria-label="Cargando seguidos" className="post-list">
+          {Array.from({ length: 4 }, (_, index) => <SkeletonPost key={index} />)}
+        </div>
+      )}
+      {activeTab === 'following' && session && contacts.isError && (
+        <section className="feed-state" role="alert">
+          <CircleAlert aria-hidden="true" size={22} />
+          <h2>No se pudo leer tu lista de seguidos</h2>
+          <p>Comprueba los relays y vuelve a intentarlo.</p>
+          <button className="feed-retry-button" onClick={() => void contacts.refetch()} type="button">Reintentar</button>
+        </section>
+      )}
+      {activeTab === 'following' && session && contacts.data?.pubkeys.length === 0 && (
+        <section className="feed-state">
+          <h2>Aún no sigues a nadie</h2>
+          <p>Explora Para ti y sigue cuentas para ver sus publicaciones aquí.</p>
+          <button className="feed-retry-button" onClick={() => setActiveTab('forYou')} type="button">Explorar Para ti</button>
+        </section>
+      )}
+      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.liveEvents.length > 0 && (
+        <button
+          className="new-posts-banner"
+          onClick={feed.loadNewEvents}
+          type="button"
+        >
+          Ver {feed.liveEvents.length} publicaciones nuevas
+        </button>
+      )}
+      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.liveError && (
+        <p className="feed-inline-status" role="status">
+          <Radio aria-hidden="true" size={15} />
+          {feed.liveError}
+        </p>
+      )}
+      <PostComposer intent={{ kind: 'note' }} onRequireAuth={requireAuth} />
+
+      {(activeTab === 'forYou' || (session && !contacts.isPending && followingAuthors.length > 0)) && feed.isPending && (
+        <div aria-label="Cargando publicaciones" className="post-list">
+          {Array.from({ length: 5 }, (_, index) => <SkeletonPost key={index} />)}
+        </div>
+      )}
+
+      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.isError && feed.events.length === 0 && (
+        <section aria-labelledby="feed-error-title" className="feed-state">
+          <CircleAlert aria-hidden="true" size={22} />
+          <h2 id="feed-error-title">No se pudo cargar el feed</h2>
+          <p>
+            Comprueba tu conexión o revisa los relays en Ajustes. Se intentó consultar
+            {` ${relays.length} `}relays.
+          </p>
+          <button
+            className="feed-retry-button"
+            disabled={feed.isFetching}
+            onClick={() => void feed.refetch()}
+            type="button"
+          >
+            Reintentar
+          </button>
+        </section>
+      )}
+
+      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.isSuccess && feed.events.length === 0 && (
+        <section aria-labelledby="feed-empty-title" className="feed-state">
+          <Radio aria-hidden="true" size={22} />
+          <h2 id="feed-empty-title">No hay publicaciones recientes</h2>
+          <p>Los relays respondieron, pero no encontraron notas públicas para mostrar.</p>
+          <button
+            className="feed-retry-button"
+            disabled={feed.isFetching}
+            onClick={() => void feed.refetch()}
+            type="button"
+          >
+            Actualizar
+          </button>
+        </section>
+      )}
+
+      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.events.length > 0 && (
+        <section aria-label="Publicaciones recientes" className="virtual-post-list">
+          <Virtuoso
+            computeItemKey={(_, event) => event.id}
+            data={feed.events}
+            overscan={200}
+            itemContent={(_, event) => (
+              <Post
+                event={event}
+                engagements={engagementsQuery.engagements[
+                  (getEmbeddedRepost(event) ?? event).id
+                ]}
+                onDeleteOptimistic={hideDeletedPost}
+                onDeleteRollback={restoreDeletedPost}
+                onRequireAuth={requireAuth}
+                profile={profiles[event.pubkey]}
+                profilePresence={profilesQuery.profilePresenceByPubkey[event.pubkey] ?? 'unknown'}
+                profiles={profiles}
+                referencedEvents={referencedEvents}
+              />
+            )}
+            rangeChanged={(range) => {
+              setVisibleRange((current) =>
+                current.startIndex === range.startIndex &&
+                current.endIndex === range.endIndex
+                  ? current
+                  : range,
+              )
+            }}
+            useWindowScroll
+          />
+          {feed.isFetchNextPageError && (
+            <div className="feed-pagination-error" role="alert">
+              <span>No se pudo cargar la siguiente página.</span>
+              <button onClick={retryNextPage} type="button">Reintentar</button>
+            </div>
+          )}
+          {feed.isFetchingNextPage && (
+            <div aria-label="Cargando más publicaciones" className="pagination-loading">
+              <LoaderCircle aria-hidden="true" size={18} />
+              Cargando más publicaciones…
+            </div>
+          )}
+          <div aria-hidden="true" className="feed-end-sentinel" ref={listEnd} />
+        </section>
+      )}
+
+      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.isFetching && !feed.isPending && !feed.isFetchingNextPage && (
+        <span aria-live="polite" className="sr-only">Actualizando el feed</span>
+      )}
+      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.events.length > 0 && !feed.hasNextPage && (
+        <p className="feed-end-message">Ya estás al día.</p>
+      )}
+      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.isSuccess && feed.events.length > 0 && feed.events.length < FEED_PAGE_SIZE && (
+        <span className="sr-only">No hay más publicaciones cargadas.</span>
+      )}
+    </>
+  )
+}
