@@ -82,6 +82,17 @@ describe('evaluateModeration', () => {
     }))).toMatchObject({ action: 'hide', reason: 'spam_no_profile' })
   })
 
+  it('oculta notas etiquetadas con hashtags de más de tres países distintos', () => {
+    expect(evaluateModeration(
+      event('#chile #mexico #peru #argentina'),
+      context(),
+    )).toMatchObject({ action: 'hide', reason: 'country_hashtag_spam' })
+    expect(evaluateModeration(
+      event('#chile #mexico #peru'),
+      context(),
+    ).action).toBe('show')
+  })
+
   it('avisa de contenido sensible y oculta entradas de la blocklist sin exponer texto', () => {
     expect(evaluateModeration(event('sensible', [['content-warning', 'aviso']]), context())).toMatchObject({
       action: 'warn',

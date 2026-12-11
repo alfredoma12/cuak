@@ -196,7 +196,7 @@ export function Thread() {
         <span>{replies.length}</span>
       </div>
       {replies.filter((event) => moderatedIds.has(event.id)).length === 0 ? (
-        <p className="thread-empty">Todavía no hay respuestas en los relays consultados.</p>
+        <p className="thread-empty">Todavía no hay respuestas en los servidores consultados.</p>
       ) : (
         <section aria-label="Respuestas de la conversación" className="thread-replies">
           <Virtuoso

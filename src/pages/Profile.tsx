@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BadgeCheck, CircleAlert, Image, LoaderCircle, Radio, X } from 'lucide-react'
-import { npubEncode } from 'nostr-tools/nip19'
+import { shortPublicId } from '../lib/display/publicId'
 import type { Event, EventTemplate, VerifiedEvent } from 'nostr-tools/pure'
 import { Link, useParams } from 'react-router-dom'
 import { Virtuoso } from 'react-virtuoso'
@@ -72,11 +72,6 @@ function httpsUrl(value: string): string {
   } catch {
     return ''
   }
-}
-
-function shortNpub(pubkey: string) {
-  const npub = npubEncode(pubkey)
-  return `${npub.slice(0, 12)}…${npub.slice(-6)}`
 }
 
 function ProfileImage({
@@ -230,7 +225,7 @@ function ProfileFeed({
       <section className="feed-state" role="alert">
         <CircleAlert aria-hidden="true" size={22} />
         <h2>No se pudo cargar esta pestaña</h2>
-        <p>Comprueba los relays y vuelve a intentarlo.</p>
+        <p>Comprueba tu conexión y vuelve a intentarlo.</p>
         <button className="feed-retry-button" disabled={feed.isFetching} onClick={() => void feed.refetch()} type="button">Reintentar</button>
       </section>
     )
@@ -240,7 +235,7 @@ function ProfileFeed({
       <section className="feed-state">
         <Radio aria-hidden="true" size={22} />
         <h2>{tab === 'likes' ? 'No hay me gusta disponibles' : 'Todavía no hay publicaciones'}</h2>
-        <p>Los relays consultados no devolvieron notas para esta pestaña.</p>
+        <p>Los servidores consultados no devolvieron publicaciones para esta pestaña.</p>
       </section>
     )
   }
@@ -476,7 +471,7 @@ function ProfileEditor({
               ['name', 'Nombre de usuario'],
               ['about', 'Biografía'],
               ['website', 'Sitio web (HTTPS)'],
-              ['nip05', 'NIP-05'],
+              ['nip05', 'Nombre verificado'],
               ['picture', 'URL del avatar (HTTPS)'],
               ['banner', 'URL del banner (HTTPS)'],
             ].map(([field, label]) => (
@@ -556,7 +551,7 @@ function ProfileEditor({
               </label>
             ))}
             {uploads.selectionError && <p className="composer-error" role="alert">{uploads.selectionError}</p>}
-            <p className="settings-message">El NIP-05 solo se mostrará cuando pueda verificarse con el dominio.</p>
+            <p className="settings-message">El nombre verificado solo se mostrará cuando pueda comprobarse con el dominio.</p>
             {error && <p className="composer-error" role="alert">{error}{failedEvent && <button onClick={() => void retrySave()} type="button">Reintentar publicación</button>}</p>}
             <button className="button-primary" disabled={busy || uploads.isBusy || uploads.hasIncomplete} type="submit">{busy ? 'Guardando…' : 'Guardar'}</button>
           </form>
@@ -659,7 +654,7 @@ export function ProfilePage() {
     )
   }
 
-  const displayName = metadataText(profile, 'display_name', 'name') || shortNpub(pubkey)
+  const displayName = metadataText(profile, 'display_name', 'name') || shortPublicId(pubkey)
   const handle = metadataText(profile, 'name')
   const bio = metadataText(profile, 'about')
   const website = httpsUrl(metadataText(profile, 'website'))
@@ -689,8 +684,8 @@ export function ProfilePage() {
       <div className="profile-details">
         <h2>{displayName}</h2>
         {handle && <p className="profile-handle">@{handle.replace(/^@/, '')}</p>}
-        <p className="profile-pubkey">{shortNpub(pubkey)}</p>
-        {nip05Verified && <p className="profile-nip05"><BadgeCheck aria-label="NIP-05 verificado" size={16} />{nip05}</p>}
+        <p className="profile-pubkey">ID público · {shortPublicId(pubkey)}</p>
+        {nip05Verified && <p className="profile-nip05"><BadgeCheck aria-label="Nombre verificado" size={16} />{nip05}</p>}
         {bio && <p className="profile-bio">{bio}</p>}
         {website && <a className="profile-website" href={website} rel="noopener noreferrer nofollow" target="_blank">{website}</a>}
         <div className="profile-counts">

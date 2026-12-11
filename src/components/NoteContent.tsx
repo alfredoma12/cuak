@@ -1,7 +1,7 @@
 import { parse as parseNip27 } from 'nostr-tools/nip27'
-import { npubEncode } from 'nostr-tools/nip19'
 import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
+import { shortPublicId } from '../lib/display/publicId'
 
 type ProfileMetadata = Record<string, unknown>
 
@@ -39,18 +39,13 @@ function isImageUrl(value: string): boolean {
   }
 }
 
-function shortNpub(pubkey: string): string {
-  const npub = npubEncode(pubkey)
-  return `${npub.slice(0, 10)}…${npub.slice(-5)}`
-}
-
 function profileLabel(pubkey: string, profiles: Record<string, ProfileMetadata>) {
   const profile = profiles[pubkey]
   for (const field of ['display_name', 'name']) {
     const value = profile?.[field]
     if (typeof value === 'string' && value.trim()) return value.trim()
   }
-  return shortNpub(pubkey)
+  return shortPublicId(pubkey)
 }
 
 export function renderNoteContent(

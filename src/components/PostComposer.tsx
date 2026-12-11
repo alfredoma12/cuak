@@ -15,6 +15,15 @@ import { useAuthStore } from '../store/authStore'
 import { useRelayStore } from '../store/relayStore'
 import { useImageUploads } from '../hooks/useImageUploads'
 import { Post } from './Post'
+import {
+  COUNTRY_HASHTAGS,
+  countryCodesInText,
+  extractHashtagTags,
+  createPublicNoteTemplate,
+  toggleCountryHashtag,
+} from '../lib/nostr/countryTags'
+import { useCountryPreferenceStore } from '../store/countryPreferenceStore'
+import { shortPublicId } from '../lib/display/publicId'
 
 const MAX_NOTE_LENGTH = 500
 
@@ -56,12 +65,7 @@ function updateOptimisticCaches(
 }
 
 function tagsForText(content: string): string[][] {
-  const tags: string[][] = []
-  const hashtags = new Set<string>()
-  for (const match of content.matchAll(/#([\p{L}\p{N}_]+)/gu)) {
-    hashtags.add(match[1].normalize('NFKC').toLowerCase())
-  }
-  for (const hashtag of hashtags) tags.push(['t', hashtag])
+  const tags: string[][] = extractHashtagTags(content)
 
   const pubkeys = new Set<string>()
   for (const match of content.matchAll(/nostr:(npub1[0-9a-z]+|nprofile1[0-9a-z]+)/gi)) {
@@ -121,6 +125,7 @@ export function PostComposer({
   const relays = useRelayStore((state) => state.readRelays)
   const draft = useComposerStore((state) => state.draft)
   const setDraft = useComposerStore((state) => state.setDraft)
+  const myCountry = useCountryPreferenceStore((state) => state.myCountry)
   const candidates = useMentionStore((state) => state.candidates)
   const { publish, retry } = useNostrPublish()
   const uploads = useImageUploads()
@@ -215,12 +220,11 @@ export function PostComposer({
     setNotice('')
     setFailedEvent(null)
     setBusy(true)
-    const template: EventTemplate = {
-      kind: 1,
+    const template: EventTemplate = createPublicNoteTemplate(
       content,
       tags,
-      created_at: Math.floor(Date.now() / 1000),
-    }
+      Math.floor(Date.now() / 1000),
+    )
     try {
       await publish(template, {
         onOptimistic: applyOptimistic,
@@ -301,6 +305,39 @@ export function PostComposer({
   }
 
   const remaining = MAX_NOTE_LENGTH - draft.length
+  const usedCountryCodes = countryCodesInText(draft)
+  const hasPrimaryTag = (primary: string) =>
+    new RegExp(
+      `(^|[^\\p{L}\\p{N}_#])#${primary}(?=$|[^\\p{L}\\p{N}_-])`,
+      'iu',
+    ).test(draft)
+  const countryChips = [...COUNTRY_HASHTAGS]
+    .sort((a, b) => Number(b.code === myCountry) - Number(a.code === myCountry))
+    .filter((country) =>
+      usedCountryCodes.size === 0 || hasPrimaryTag(country.primary),
+    )
+
+  function toggleCountryChip(primary: string) {
+    const acknowledgementKey = 'cuak-country-hashtag-warning-v1'
+    let acknowledged = false
+    try {
+      acknowledged = Boolean(localStorage.getItem(acknowledgementKey))
+    } catch {
+      acknowledged = false
+    }
+    if (!acknowledged) {
+      if (!window.confirm(
+        'El hashtag es público y no se puede borrar. Si temes represalias, no lo uses. ¿Quieres añadirlo?',
+      )) return
+      try {
+        localStorage.setItem(acknowledgementKey, 'true')
+      } catch {
+        // The confirmation still protects the user when storage is unavailable.
+      }
+    }
+    setDraft(toggleCountryHashtag(draft, primary))
+  }
+
   return (
     <form
       aria-label={intent.kind === 'reply' ? 'Responder a la nota' : 'Compositor de publicaciones'}
@@ -406,7 +443,7 @@ export function PostComposer({
                     type="button"
                   >
                     <strong>{candidate.name}</strong>
-                    <span>@{candidate.npub.slice(0, 10)}…</span>
+                    <span>{shortPublicId(candidate.pubkey)}</span>
                   </button>
                 </li>
               ))}
@@ -414,6 +451,28 @@ export function PostComposer({
           )}
           {intent.kind === 'quote' && (
             <div className="quote-reference-note">Se añadirá la referencia verificable a esta nota.</div>
+          )}
+          {intent.kind === 'note' && countryChips.length > 0 && (
+            <div className="country-hashtag-suggestions">
+              <span>Añadir hashtag de país (opcional)</span>
+              <div aria-label="Hashtags de país disponibles" className="country-hashtag-chips">
+                {countryChips.map((country) => {
+                  const selected = hasPrimaryTag(country.primary)
+                  return (
+                    <button
+                      aria-label={`${selected ? 'Quitar' : 'Añadir'} hashtag #${country.primary}`}
+                      aria-pressed={selected}
+                      className={`country-hashtag-chip${selected ? ' is-selected' : ''}`}
+                      key={country.code}
+                      onClick={() => toggleCountryChip(country.primary)}
+                      type="button"
+                    >
+                      {country.name}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
           )}
           {uploads.postItems.length > 0 && (
             <div aria-label="Imágenes adjuntas" className="composer-attachments">

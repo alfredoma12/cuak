@@ -10,7 +10,6 @@ import {
   Share,
   X,
 } from 'lucide-react'
-import { npubEncode } from 'nostr-tools/nip19'
 import type { Event, EventTemplate, VerifiedEvent } from 'nostr-tools/pure'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -25,6 +24,7 @@ import { useModerationDecision } from '../hooks/useModeration'
 import { ModerationMenu } from './ModerationMenu'
 import type { ProfilePresence } from '../lib/moderation/engine'
 import { renderNoteContent, type RenderedImage } from './NoteContent'
+import { shortPublicId } from '../lib/display/publicId'
 
 export type ProfileMetadata = Record<string, unknown>
 
@@ -54,11 +54,6 @@ function safeHttpsUrl(value: string) {
   } catch {
     return ''
   }
-}
-
-function shortNpub(pubkey: string) {
-  const npub = npubEncode(pubkey)
-  return `${npub.slice(0, 10)}…${npub.slice(-5)}`
 }
 
 function formatRelativeTime(createdAt: number, now = Date.now()) {
@@ -182,9 +177,9 @@ export function Post({
     (displayedEvent.pubkey === event.pubkey ? profile : undefined)
   const displayName =
     metadataString(displayedProfile, ['display_name', 'name']) ||
-    shortNpub(displayedEvent.pubkey)
+    shortPublicId(displayedEvent.pubkey)
   const handle =
-    metadataString(displayedProfile, ['name']) || shortNpub(displayedEvent.pubkey)
+    metadataString(displayedProfile, ['name']) || shortPublicId(displayedEvent.pubkey)
   const picture = metadataString(displayedProfile, ['picture'])
   const nip05 = metadataString(displayedProfile, ['nip05'])
   const nip05Verified = useNip05Verification(nip05, displayedEvent.pubkey)
@@ -391,7 +386,7 @@ export function Post({
     if (!requireAuthentication()) return
     if (!canDelete) return
     const confirmed = window.confirm(
-      'Es una solicitud: algunos relays podrían no borrarla. ¿Quieres continuar?',
+      'Es una solicitud: algunos servidores podrían no borrarla. ¿Quieres continuar?',
     )
     if (!confirmed) return
     const template: EventTemplate = {
@@ -482,7 +477,7 @@ export function Post({
 
   const repostProfile = event.kind === 6 ? profiles[event.pubkey] : undefined
   const reposterName =
-    metadataString(repostProfile, ['display_name', 'name']) || shortNpub(event.pubkey)
+    metadataString(repostProfile, ['display_name', 'name']) || shortPublicId(event.pubkey)
   const articleClass = `post${interactive ? ' is-clickable' : ''}${depth ? ' is-quoted-post' : ''}${event.kind === 6 ? ' is-repost' : ''}`
 
   if (cuakRuleHidden) {
@@ -538,8 +533,8 @@ export function Post({
               <span>@{handle.replace(/^@/, '')}</span>
             </Link>
             {nip05Verified && (
-              <span className="nip05-label" title="Identificador NIP-05 verificado para esta clave">
-                <BadgeCheck aria-label="NIP-05 verificado" size={14} />
+              <span className="nip05-label" title="Nombre verificado para esta cuenta">
+                <BadgeCheck aria-label="Nombre verificado" size={14} />
                 {nip05}
               </span>
             )}

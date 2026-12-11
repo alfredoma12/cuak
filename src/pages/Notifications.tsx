@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CircleAlert, LoaderCircle, Radio } from 'lucide-react'
-import { npubEncode } from 'nostr-tools/nip19'
 import { Virtuoso } from 'react-virtuoso'
 import { Link } from 'react-router-dom'
 import type { Event } from 'nostr-tools/pure'
@@ -14,6 +13,7 @@ import type { NotificationsFeed } from '../hooks/useNotifications'
 import { getEmbeddedRepost } from '../lib/nostr/events'
 import { groupNotifications, type NotificationEntry } from '../lib/nostr/notifications'
 import { useAuthStore } from '../store/authStore'
+import { shortPublicId } from '../lib/display/publicId'
 
 function displayText(profile: Record<string, unknown> | undefined, field: string) {
   const value = profile?.[field]
@@ -27,7 +27,7 @@ function profileName(
   return (
     displayText(profile, 'display_name') ||
     displayText(profile, 'name') ||
-    `${npubEncode(pubkey).slice(0, 10)}…`
+    shortPublicId(pubkey)
   )
 }
 
@@ -216,7 +216,7 @@ export function NotificationsPage({
         <section className="feed-state" role="alert">
           <CircleAlert aria-hidden="true" size={22} />
           <h2>No se pudieron cargar las notificaciones</h2>
-          <p>Comprueba los relays y vuelve a intentarlo.</p>
+          <p>Comprueba tu conexión y vuelve a intentarlo.</p>
           <button className="feed-retry-button" onClick={() => void notifications.refetch()} type="button">Reintentar</button>
         </section>
       )}

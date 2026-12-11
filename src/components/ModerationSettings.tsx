@@ -122,7 +122,7 @@ export function ModerationSettings() {
     setNotice('')
     try {
       const event = await sync.publishList()
-      if (event) setNotice('Lista NIP-51 publicada en los relays de escritura.')
+      if (event) setNotice('Lista de moderación compartida con tus servidores.')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'No se pudo publicar la lista de moderación.')
     } finally {
@@ -138,7 +138,7 @@ export function ModerationSettings() {
     <section aria-labelledby="moderation-settings-title" className="settings-section">
       <h2 id="moderation-settings-title">Moderación</h2>
       <p>
-        Estas opciones solo cambian lo que ves en Cuak; no borran ni modifican publicaciones de Nostr.
+        Estas opciones solo cambian lo que ves en Cuak; no borran ni modifican publicaciones.
         Los silencios y bloqueos también se guardan en este navegador.
       </p>
 
@@ -265,10 +265,10 @@ export function ModerationSettings() {
         ))}
       </ul>
 
-      <h3 className="moderation-subtitle">Sincronizar lista NIP-51</h3>
+      <h3 className="moderation-subtitle">Compartir lista entre dispositivos</h3>
       <p>
-        El modo cifrado usa NIP-44 en el contenido del kind 10000. El modo público expone tus silencios,
-        bloqueos, palabras y hashtags en los relays. «Solo local» no publica la lista.
+        La opción privada protege el contenido de la lista. La opción pública permite que otras
+        personas vean tus cuentas, palabras y hashtags silenciados. «Solo local» no la comparte.
       </p>
       <label className="settings-field" htmlFor="moderation-sync-mode">
         <span>Privacidad de la lista</span>
@@ -282,7 +282,7 @@ export function ModerationSettings() {
           }}
           value={moderation.syncMode}
         >
-          <option value="encrypted">Cifrada con NIP-44</option>
+          <option value="encrypted">Privada y protegida</option>
           <option value="public">Pública (requiere confirmación)</option>
           <option value="local">Solo local</option>
         </select>
@@ -295,20 +295,20 @@ export function ModerationSettings() {
       )}
       {session && !nip44Supported && (
         <p className="settings-message is-error" role="status">
-          Este firmante no admite NIP-44. Para sincronizar, elige una lista pública; también puedes
+          Este método de acceso no permite proteger la lista para compartirla. Puedes elegir una lista pública o
           elegir «Solo local» para no publicar silencios ni bloqueos.
         </p>
       )}
-      {session && sync.isPending && <p role="status">Leyendo la lista NIP-51 desde los relays…</p>}
+      {session && sync.isPending && <p role="status">Leyendo tu lista desde los servidores…</p>}
       {session && sync.isError && (
         <p className="settings-message is-error" role="alert">
-          {readError || 'No se pudo leer la lista NIP-51.'}
+          {readError || 'No se pudo leer tu lista.'}
           <button onClick={() => void sync.refetch()} type="button">Reintentar</button>
         </p>
       )}
       {session && sync.data?.unreadablePrivateContent && (
         <p className="settings-message is-error" role="status">
-          El firmante no ofrece NIP-44 para descifrar la lista existente. Puedes usar «Solo local» o
+          Este método de acceso no puede abrir la lista privada existente. Puedes usar «Solo local» o
           cambiar a pública; publicar en modo público reemplazará el contenido privado que no se pudo leer.
         </p>
       )}

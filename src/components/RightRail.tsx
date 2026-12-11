@@ -52,7 +52,7 @@ export function RightRail() {
 
       <footer className="rail-footer">
         <span>Cuak · Red abierta</span>
-        <span>Las tendencias se calculan localmente con eventos verificados.</span>
+        <span>Las tendencias se calculan aquí a partir de publicaciones verificadas.</span>
         <Link to="/reglas">Reglas y reportes</Link>
       </footer>
     </aside>

@@ -18,7 +18,6 @@ const RulesPage = lazy(() => import('./pages/Rules').then((module) => ({ default
 const PrivacyPage = lazy(() => import('./pages/Privacy').then((module) => ({ default: module.PrivacyPage })))
 import { RelayConnectionMonitor } from './hooks/useRelayMonitor'
 import { disposeAuthSession, useAuthStore } from './store/authStore'
-import { useThemeStore } from './store/themeStore'
 import { useComposerStore, type ComposerIntent } from './store/composerStore'
 import { useRelayStore } from './store/relayStore'
 import { useNip65RelayList } from './lib/nostr/nip65'
@@ -26,6 +25,7 @@ import { useNotifications } from './hooks/useNotifications'
 import { useMuteListSync } from './hooks/useMuteListSync'
 import { useQueryClient } from '@tanstack/react-query'
 import { PwaStatus } from './components/PwaStatus'
+import { FeedbackLink } from './components/FeedbackLink'
 
 const pageTitles: Record<string, string> = {
   '/explorar': 'Explorar',
@@ -161,6 +161,9 @@ function AppLayout() {
               if (!session) useAuthStore.setState({ readOnly: false })
             }}
           />
+          <p className="trial-notice">
+            Versión de prueba · <FeedbackLink />
+          </p>
           {session && !session.backupConfirmed && (
             <div className="backup-reminder" role="alert">
               <LockKeyhole aria-hidden="true" size={17} />
@@ -225,13 +228,6 @@ function AppLayout() {
 export default function App() {
   const session = useAuthStore((state) => state.session)
   const readOnly = useAuthStore((state) => state.readOnly)
-  const preference = useThemeStore((state) => state.preference)
-
-  useEffect(() => {
-    const root = document.documentElement
-    if (preference === 'system') root.removeAttribute('data-theme')
-    else root.dataset.theme = preference
-  }, [preference])
 
   useEffect(() => {
     if (!session && !readOnly) return

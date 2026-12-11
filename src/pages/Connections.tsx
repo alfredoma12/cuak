@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CircleAlert, LoaderCircle } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
-import { npubEncode } from 'nostr-tools/nip19'
+import { shortPublicId } from '../lib/display/publicId'
 import { FollowButton } from '../components/FollowButton'
 import { useProfileIdentity } from '../hooks/useProfileIdentity'
 import { useProfiles } from '../hooks/useProfiles'
@@ -55,30 +55,30 @@ export function ConnectionsPage({ kind }: { kind: 'followers' | 'following' }) {
     return <div aria-label={`Cargando ${title.toLowerCase()}`} className="post-list">{Array.from({ length: 5 }, (_, index) => <div aria-hidden="true" className="post-skeleton" key={index}><span className="skeleton-avatar" /><span className="skeleton-lines"><span /><span /></span></div>)}</div>
   }
   if (hasError) {
-    return <section className="feed-state" role="alert"><CircleAlert aria-hidden="true" size={22} /><h1>No se pudo cargar {title.toLowerCase()}</h1><p>Comprueba los relays y vuelve a intentarlo.</p><button className="feed-retry-button" onClick={() => void (kind === 'following' ? contacts.refetch() : followers.refetch())} type="button">Reintentar</button></section>
+    return <section className="feed-state" role="alert"><CircleAlert aria-hidden="true" size={22} /><h1>No se pudo cargar {title.toLowerCase()}</h1><p>Comprueba tu conexión y vuelve a intentarlo.</p><button className="feed-retry-button" onClick={() => void (kind === 'following' ? contacts.refetch() : followers.refetch())} type="button">Reintentar</button></section>
   }
   if (keys.length === 0) {
-    return <section className="feed-state"><h1>{title}</h1><p>{kind === 'followers' ? 'Los relays no devolvieron seguidores para este perfil.' : 'Este perfil todavía no sigue a nadie.'}</p></section>
+    return <section className="feed-state"><h1>{title}</h1><p>{kind === 'followers' ? 'Los servidores no devolvieron seguidores para este perfil.' : 'Este perfil todavía no sigue a nadie.'}</p></section>
   }
 
   return (
     <section className="connections-page">
       <header className="profile-page-title">
         <Link aria-label="Volver al perfil" className="profile-back-link" to={`/perfil/${encodeURIComponent(pubkey)}`}>‹</Link>
-        <div><h1>{title}</h1><span>{kind === 'followers' ? 'Lista aproximada según los relays consultados' : `${keys.length} cuentas`}</span></div>
+        <div><h1>{title}</h1><span>{kind === 'followers' ? 'Lista aproximada según los servidores consultados' : `${keys.length} cuentas`}</span></div>
       </header>
-      {kind === 'followers' && <p className="connections-disclaimer">Esta lista es aproximada: muestra los kind 3 que los relays consultados conocen y pueden omitir cuentas.</p>}
+      {kind === 'followers' &&       <p className="connections-disclaimer">Esta lista es aproximada: muestra las cuentas que conocen los servidores consultados y pueden faltar algunas.</p>}
       <ul className="connection-list">
         {visibleKeys.map((key) => {
           const profile = profilesQuery.data?.[key]
-          const name = displayText(profile, 'display_name') || displayText(profile, 'name') || `${npubEncode(key).slice(0, 12)}…`
+          const name = displayText(profile, 'display_name') || displayText(profile, 'name') || shortPublicId(key)
           const handle = displayText(profile, 'name')
           return (
             <li className="connection-row" key={key}>
               <Link className="connection-avatar" to={`/perfil/${key}`} aria-hidden="true" tabIndex={-1}>{name.slice(0, 1).toUpperCase()}</Link>
               <div className="connection-details">
                 <Link className="connection-name" to={`/perfil/${key}`}>{name}</Link>
-                <span>{handle ? `@${handle.replace(/^@/, '')}` : `${npubEncode(key).slice(0, 12)}…`}</span>
+                <span>{handle ? `@${handle.replace(/^@/, '')}` : shortPublicId(key)}</span>
               </div>
               {session?.pubkey !== key && (
                 <FollowButton onRequireAuth={() => useAuthStore.setState({ readOnly: false })} pubkey={key} />

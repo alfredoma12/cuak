@@ -17,56 +17,54 @@ export function RulesPage() {
       <section>
         <h2>Qué puede ocultar Cuak</h2>
         <p>
-          Cuak puede ocultar, en esta aplicación, publicaciones que aparezcan en una lista pública
-          de bloqueo por una razón confirmada o que coincidan claramente con estas categorías:
+          Cuak puede ocultar publicaciones claramente relacionadas con estas categorías:
         </p>
         <ul>
           {CUAK_DEFAULT_RULE_CATEGORIES.map((category) => <li key={category}>{category}</li>)}
         </ul>
         <p>
-          El contenido oculto por estas reglas no se carga ni se muestra. La decisión solo afecta
-          a esta interfaz: no elimina eventos de Nostr.
+          Cuak funciona sobre Nostr, una red abierta: lo que se publica es público y
+          casi imposible de borrar. Cuando una publicación se oculta aquí, no se carga
+          ni se muestra; la decisión solo afecta a esta aplicación.
         </p>
       </section>
       <section>
-        <h2>Qué no ocultamos por opiniones</h2>
+        <h2>Qué no ocultamos</h2>
         <p>
-          No aplicamos filtros por {CUAK_NEVER_FILTER_CATEGORIES.join(', ')}. Las opciones de
-          silenciar palabras, hashtags, cuentas y filtros de spam son preferencias personales y
-          se pueden cambiar en cualquier momento en <Link to="/ajustes">Ajustes</Link>.
+          No ocultamos {CUAK_NEVER_FILTER_CATEGORIES.join(', ')}. Puedes silenciar
+          cuentas y palabras, bloquear cuentas y cambiar tus filtros personales en
+          cualquier momento desde <Link to="/ajustes">Ajustes</Link>.
         </p>
       </section>
       <section>
         <h2>Cómo reportar</h2>
         <p>
-          Usa el menú «Más opciones» de una publicación o perfil para enviar un reporte NIP-56.
-          Los reportes son eventos públicos y pueden ser vistos por relays y otras personas.
-          Si decides no reportar, puedes silenciar o bloquear la cuenta solo para tu experiencia.
+          Abre el menú de una publicación o perfil y elige «Reportar». El reporte es
+          público y otras personas y servicios pueden verlo. También puedes silenciar
+          o bloquear una cuenta para cambiar lo que aparece en tu Cuak.
         </p>
         <p>
-          Los reportes legales se pueden dirigir a{' '}
+          Para asuntos legales, escribe a{' '}
           <a href={`mailto:${MODERATION_LEGAL_CONTACT}`}>{MODERATION_LEGAL_CONTACT}</a>.
           Esta dirección debe configurarse para el despliegue oficial.
         </p>
       </section>
       <section>
-        <h2>Control de cada persona</h2>
+        <h2>Tu experiencia, tus decisiones</h2>
         <p>
-          La moderación personal de Cuak se guarda en tu navegador y, si eliges sincronizarla,
-          puede publicarse como lista NIP-51 cifrada o pública. Tú eliges el nivel de privacidad
-          y puedes borrar entradas desde Ajustes.
+          Tus listas personales se guardan en este navegador. Si eliges compartirlas
+          entre dispositivos, puedes mantenerlas privadas o hacerlas públicas.
+          Cuak no puede borrar publicaciones de la red ni decidir lo que muestran
+          otras aplicaciones.
         </p>
       </section>
       <section>
         <h2>Alcance y avisos</h2>
-        <p>
-          Cuak no puede borrar contenido de la red Nostr ni garantizar que otros clientes oculten
-          lo mismo. Estas reglas no sustituyen asesoría legal.
-        </p>
+        <p>Estas reglas no sustituyen asesoría legal.</p>
         <p>
           Consulta el{' '}
           <a href={REPOSITORY_HISTORY_URL} rel="noopener noreferrer" target="_blank">
-            repositorio y su historial de cambios
+            historial de cambios
           </a>.
         </p>
       </section>

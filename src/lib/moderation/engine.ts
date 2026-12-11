@@ -1,5 +1,6 @@
 import type { Event } from 'nostr-tools'
 import { isGarbageContent } from '../nostr/contentQuality'
+import { hasExcessCountryHashtags } from '../nostr/countryTags'
 import {
   CUAK_BLOCKLIST,
   CUAK_NEVER_FILTER_CATEGORIES,
@@ -19,6 +20,7 @@ export type ModerationReason =
   | 'spam_hashtags'
   | 'spam_mentions'
   | 'spam_no_profile'
+  | 'country_hashtag_spam'
   | 'sensitive_content'
   | 'unknown_media'
 
@@ -117,6 +119,8 @@ export function evaluateModeration(event: Event, context: ModerationContext): Mo
         decision = { action: 'hide', reason: 'muted_hashtag' }
       } else if (context.hideUnreadableContent && isGarbageContent(event.content)) {
         decision = { action: 'hide', reason: 'unreadable_content' }
+      } else if (hasExcessCountryHashtags(event)) {
+        decision = { action: 'hide', reason: 'country_hashtag_spam' }
       } else if (
         context.hideHashtagSpam &&
         event.tags.filter((tag) => tag[0] === 't').length > MODERATION_SPAM_THRESHOLDS.hashtags

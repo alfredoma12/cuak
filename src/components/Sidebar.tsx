@@ -3,15 +3,14 @@ import {
   House,
   LogIn,
   LogOut,
-  Moon,
+  MessageCircle,
   Search,
   Settings,
-  Sun,
   UserRound,
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
-import { useThemeStore } from '../store/themeStore'
 import { useAuthStore } from '../store/authStore'
+import { FEEDBACK_MAILTO } from '../config/feedback'
 
 const navigation = [
   { label: 'Inicio', to: '/', icon: House },
@@ -20,10 +19,6 @@ const navigation = [
   { label: 'Perfil', to: '/perfil', icon: UserRound },
   { label: 'Ajustes', to: '/ajustes', icon: Settings },
 ]
-
-function shortNpub(npub: string) {
-  return `${npub.slice(0, 10)}…${npub.slice(-5)}`
-}
 
 export function Sidebar({
   onCompose,
@@ -36,17 +31,7 @@ export function Sidebar({
   onLogout: () => void
   unreadNotifications?: number
 }) {
-  const preference = useThemeStore((state) => state.preference)
-  const setPreference = useThemeStore((state) => state.setPreference)
   const session = useAuthStore((state) => state.session)
-  const isDark =
-    preference === 'dark' ||
-    (preference === 'system' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches)
-
-  function toggleTheme() {
-    setPreference(isDark ? 'light' : 'dark')
-  }
 
   return (
     <aside className="sidebar" aria-label="Navegación principal">
@@ -97,20 +82,15 @@ export function Sidebar({
       </button>
 
       <div className="sidebar-bottom">
-        <button
-          aria-label={`Cambiar a modo ${isDark ? 'claro' : 'oscuro'}`}
-          className="theme-toggle"
-          onClick={toggleTheme}
-          title={isDark ? 'Modo claro' : 'Modo oscuro'}
-          type="button"
+        <a
+          aria-label="Enviar comentarios"
+          className="nav-link feedback-nav-link"
+          href={FEEDBACK_MAILTO}
+          title="Enviar comentarios"
         >
-          {isDark ? (
-            <Sun aria-hidden="true" size={20} strokeWidth={1.7} />
-          ) : (
-            <Moon aria-hidden="true" size={20} strokeWidth={1.7} />
-          )}
-          <span>{isDark ? 'Modo claro' : 'Modo oscuro'}</span>
-        </button>
+          <MessageCircle aria-hidden="true" size={22} strokeWidth={1.7} />
+          <span>Enviar comentarios</span>
+        </a>
         {session ? (
           <div className="account-row">
             <div aria-hidden="true" className="avatar account-avatar">
@@ -118,7 +98,7 @@ export function Sidebar({
             </div>
             <div className="account-details">
               <strong>{session.displayName}</strong>
-              <span>{shortNpub(session.npub)}</span>
+              <span>ID público · {session.pubkey.slice(0, 8)}…</span>
             </div>
             <button
               aria-label="Cerrar sesión"

@@ -1,4 +1,7 @@
+export const OWN_RELAY = ''
+
 export const DEFAULT_RELAYS = [
+  ...(OWN_RELAY ? [OWN_RELAY] : []),
   'wss://relay.damus.io',
   'wss://nos.lol',
   'wss://relay.primal.net',

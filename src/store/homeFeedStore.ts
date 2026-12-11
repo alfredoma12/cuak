@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-export type HomeFeedTab = 'forYou' | 'following'
+export type HomeFeedTab = 'forYou' | 'following' | 'latinAmerica' | 'myCountry'
 
 interface HomeFeedState {
   activeTab: HomeFeedTab

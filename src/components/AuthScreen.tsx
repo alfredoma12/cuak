@@ -31,7 +31,7 @@ declare global {
   }
 }
 
-type AuthView = 'entry' | 'create' | 'existing' | 'import' | 'bunker' | 'backup'
+type AuthView = 'entry' | 'create' | 'existing' | 'import' | 'bunker' | 'backup' | 'welcome'
 type BunkerMode = 'bunker-uri' | 'nostr-connect'
 
 interface BackupDraft {
@@ -42,8 +42,8 @@ interface BackupDraft {
 
 const relayHints = ['wss://relay.damus.io', 'wss://nos.lol']
 
-function shortNpub(npub: string): string {
-  return `${npub.slice(0, 12)}…${npub.slice(-8)}`
+function shortPublicKey(pubkey: string): string {
+  return `${pubkey.slice(0, 8)}…${pubkey.slice(-6)}`
 }
 
 function readableError(error: unknown): string {
@@ -81,6 +81,8 @@ export function AuthScreen({
   const [backupCopied, setBackupCopied] = useState(false)
   const [backupDownloaded, setBackupDownloaded] = useState(false)
   const [backupAcknowledged, setBackupAcknowledged] = useState(false)
+  const [isNewAccountFlow, setIsNewAccountFlow] = useState(false)
+  const [welcomeStep, setWelcomeStep] = useState<1 | 3>(1)
   const [bunkerMode, setBunkerMode] = useState<BunkerMode>('bunker-uri')
   const [nostrConnectUri, setNostrConnectUri] = useState('')
   const [abortConnection, setAbortConnection] = useState<AbortController | null>(
@@ -133,7 +135,7 @@ export function AuthScreen({
 
   function removeSavedVault() {
     const confirmed = window.confirm(
-      'Esto elimina solo la copia cifrada de este navegador, no la cuenta Nostr. Si no tienes otra copia de la llave, podrías perder el acceso para siempre. ¿Quieres continuar?',
+      'Esto elimina solo la copia cifrada de este navegador, no tu Cuenta de Cuak. Si no tienes otra copia de la clave, podrías perder el acceso para siempre. ¿Quieres continuar?',
     )
     if (!confirmed) return
 
@@ -194,7 +196,9 @@ export function AuthScreen({
       setBackupCopied(false)
       setBackupDownloaded(false)
       setBackupAcknowledged(false)
-      setView('backup')
+      setIsNewAccountFlow(true)
+      setWelcomeStep(1)
+      setView('welcome')
       privateKey = null
     } catch (reason) {
       privateKey?.fill(0)
@@ -260,7 +264,7 @@ export function AuthScreen({
     setBusy(true)
     try {
       if (!window.nostr) {
-        throw new Error('No se detectó una extensión NIP-07 en este navegador.')
+        throw new Error('No se detectó una extensión de firma en este navegador.')
       }
       const pubkey = await window.nostr.getPublicKey()
       if (!/^[0-9a-f]{64}$/i.test(pubkey)) {
@@ -269,7 +273,7 @@ export function AuthScreen({
       setSession({
         pubkey,
         npub: npubEncode(pubkey),
-        displayName: `@${shortNpub(npubEncode(pubkey))}`,
+        displayName: `@${shortPublicKey(pubkey)}`,
         method: 'nip07',
         privateKey: null,
         backupConfirmed: true,
@@ -295,7 +299,7 @@ export function AuthScreen({
     const session: AuthSession = {
       pubkey,
       npub,
-      displayName: `@${shortNpub(npub)}`,
+      displayName: `@${shortPublicKey(pubkey)}`,
       method: 'nip46',
       privateKey: null,
       backupConfirmed: true,
@@ -320,7 +324,7 @@ export function AuthScreen({
     try {
       const pointer = await parseBunkerInput(input)
       if (!pointer) {
-        throw new Error('El enlace bunker o identificador NIP-05 no es válido.')
+        throw new Error('El enlace de conexión o nombre verificado no es válido.')
       }
       relays = pointer.relays
       signer = BunkerSigner.fromBunker(clientKey, pointer, {
@@ -402,7 +406,7 @@ export function AuthScreen({
   async function copyNostrConnectUri() {
     try {
       await navigator.clipboard.writeText(nostrConnectUri)
-      setNotice('Enlace copiado. Ábrelo desde tu firmante Nostr.')
+      setNotice('Enlace copiado. Ábrelo en tu aplicación de firma.')
       setError('')
     } catch (reason) {
       showError(
@@ -413,12 +417,12 @@ export function AuthScreen({
 
   function downloadBackupKey() {
     if (!backupDraft) return
-    const content = `Respaldo de llave privada Nostr para Cuak\nGuárdalo sin conexión y no lo compartas.\n\n${nsecEncode(backupDraft.privateKey)}\n`
+    const content = `Respaldo de clave secreta para Cuenta de Cuak\nGuárdalo sin conexión y no lo compartas.\n\n${nsecEncode(backupDraft.privateKey)}\n`
     const file = new Blob([content], { type: 'text/plain;charset=utf-8' })
     const url = URL.createObjectURL(file)
     const link = document.createElement('a')
     link.href = url
-    link.download = 'cuak-respaldo-nostr.txt'
+    link.download = 'cuak-respaldo-clave.txt'
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     setBackupDownloaded(true)
@@ -448,15 +452,20 @@ export function AuthScreen({
       )
       saveEncryptedVault(confirmedVault)
       setVault(confirmedVault)
-      setSession({
-        pubkey,
-        npub: npubEncode(pubkey),
-        displayName: backupDraft.displayName,
-        method: 'local',
-        privateKey: backupDraft.privateKey,
-        backupConfirmed: true,
-      })
-      setBackupDraft(null)
+      if (isNewAccountFlow) {
+        setWelcomeStep(3)
+        setView('welcome')
+      } else {
+        setSession({
+          pubkey,
+          npub: npubEncode(pubkey),
+          displayName: backupDraft.displayName,
+          method: 'local',
+          privateKey: backupDraft.privateKey,
+          backupConfirmed: true,
+        })
+        setBackupDraft(null)
+      }
     } catch (reason) {
       showError(reason)
     } finally {
@@ -492,7 +501,7 @@ export function AuthScreen({
         }
         const decoded = decode(encodedKey)
         if (decoded.type !== 'nsec') {
-          throw new Error('Pega una llave privada nsec válida.')
+          throw new Error('La clave secreta no es válida.')
         }
         privateKey = decoded.data
         const pubkey = getPublicKey(privateKey)
@@ -509,6 +518,7 @@ export function AuthScreen({
         setBackupCopied(false)
         setBackupDownloaded(false)
         setBackupAcknowledged(false)
+        setIsNewAccountFlow(false)
         setView('backup')
         privateKey = null
       } catch (reason) {
@@ -522,6 +532,22 @@ export function AuthScreen({
 
   const backupKey = backupDraft ? nsecEncode(backupDraft.privateKey) : ''
 
+  function finishWelcome(destination?: string) {
+    if (!backupDraft || !isNewAccountFlow || welcomeStep !== 3) return
+    const pubkey = getPublicKey(backupDraft.privateKey)
+    setSession({
+      pubkey,
+      npub: npubEncode(pubkey),
+      displayName: backupDraft.displayName,
+      method: 'local',
+      privateKey: backupDraft.privateKey,
+      backupConfirmed: true,
+    })
+    setBackupDraft(null)
+    setIsNewAccountFlow(false)
+    if (destination) window.location.hash = destination
+  }
+
   return (
     <main className="auth-screen">
       <header className="auth-header">
@@ -534,14 +560,14 @@ export function AuthScreen({
           />
           <span>Cuak</span>
         </a>
-        <span className="auth-tagline">Tu identidad. Tus llaves.</span>
+        <span className="auth-tagline">Tu Cuenta de Cuak</span>
       </header>
 
       <div className="auth-layout">
         <section className="auth-intro" aria-labelledby="auth-intro-title">
-          <span className="auth-kicker">RED SOCIAL ABIERTA · NOSTR</span>
+          <span className="auth-kicker">UNA RED SOCIAL ABIERTA</span>
           <h1 id="auth-intro-title">Accede a Cuak.</h1>
-          <p>Usa una llave Nostr o continúa en modo lectura.</p>
+          <p>Entra a tu cuenta o explora sin iniciar sesión.</p>
         </section>
 
         <section className="auth-panel">
@@ -597,13 +623,13 @@ export function AuthScreen({
                   onClick={() => openView('existing')}
                   type="button"
                 >
-                  Ya tengo una cuenta Nostr
+                  Ya tengo una clave
                 </button>
                 <button className="auth-button auth-quiet" onClick={onExplore} type="button">
                   Solo explorar
                 </button>
                 <p className="auth-footnote">
-                  No necesitas una cuenta de Cuak. Tu llave Nostr es tu identidad.
+                  Puedes explorar sin crear una cuenta. Tu ID público identifica tu cuenta.
                 </p>
               </div>
             </>
@@ -618,9 +644,7 @@ export function AuthScreen({
                 <KeyRound aria-hidden="true" size={20} />
               </div>
               <h2>Crear cuenta</h2>
-              <p className="auth-muted">
-                La llave se genera y cifra en este dispositivo.
-              </p>
+              <p className="auth-muted">Tu clave se crea y cifra en este dispositivo.</p>
               <form className="auth-form" onSubmit={createAccount}>
                 <label className="field-label" htmlFor="create-name">Nombre</label>
                 <input
@@ -654,10 +678,10 @@ export function AuthScreen({
                 />
                 <p className="security-note">
                   <ShieldAlert aria-hidden="true" size={16} />
-                  Si pierdes la llave y la contraseña, perderás la cuenta para siempre.
+                  Esta clave es tu cuenta. Si la pierdes, no hay forma de recuperarla.
                 </p>
                 <button className="auth-button auth-primary" disabled={busy} type="submit">
-                  {busy ? 'Creando llave cifrada…' : 'Crear y respaldar llave'}
+                  {busy ? 'Creando cuenta…' : 'Crear Cuenta de Cuak'}
                 </button>
               </form>
             </div>
@@ -671,33 +695,9 @@ export function AuthScreen({
               <div className="auth-panel-icon">
                 <LockKeyhole aria-hidden="true" size={20} />
               </div>
-              <h2>Ya tengo una cuenta Nostr</h2>
-              <p className="auth-muted">Elige cómo quieres autorizar el acceso.</p>
+              <h2>Ya tengo una clave</h2>
+              <p className="auth-muted">Introduce tu clave secreta para continuar.</p>
               <div className="auth-methods">
-                <button
-                  className="auth-method"
-                  onClick={() => void connectNip07()}
-                  type="button"
-                >
-                  <span className="auth-method-icon"><UnlockKeyhole size={18} /></span>
-                  <span>
-                    <strong>Extensión NIP-07</strong>
-                    <small>{hasNip07 ? 'Detectada en este navegador' : 'No detectada en este navegador'}</small>
-                  </span>
-                  <span className="method-arrow">›</span>
-                </button>
-                <button
-                  className="auth-method"
-                  onClick={() => openView('bunker')}
-                  type="button"
-                >
-                  <span className="auth-method-icon"><Smartphone size={18} /></span>
-                  <span>
-                    <strong>Firmante remoto NIP-46</strong>
-                    <small>Bunker o Nostr Connect</small>
-                  </span>
-                  <span className="method-arrow">›</span>
-                </button>
                 <button
                   className="auth-method"
                   onClick={() => openView('import')}
@@ -705,17 +705,41 @@ export function AuthScreen({
                 >
                   <span className="auth-method-icon"><KeyRound size={18} /></span>
                   <span>
-                    <strong>Pegar llave privada nsec</strong>
-                    <small>Se cifrará localmente con una contraseña</small>
+                    <strong>Usar clave secreta</strong>
+                    <small>Se cifrará en este dispositivo con una contraseña</small>
                   </span>
                   <span className="method-arrow">›</span>
                 </button>
               </div>
-              {!hasNip07 && (
-                <p className="auth-footnote">
-                  La extensión NIP-07 no es obligatoria. Puedes usar NIP-46 o importar tu llave.
-                </p>
-              )}
+              <details className="advanced-auth-options">
+                <summary>Opciones avanzadas</summary>
+                <div className="auth-methods">
+                  <button
+                    className="auth-method"
+                    onClick={() => void connectNip07()}
+                    type="button"
+                  >
+                    <span className="auth-method-icon"><UnlockKeyhole size={18} /></span>
+                    <span>
+                      <strong>Extensión de firma</strong>
+                      <small>{hasNip07 ? 'Disponible en este navegador' : 'No detectada en este navegador'}</small>
+                    </span>
+                    <span className="method-arrow">›</span>
+                  </button>
+                  <button
+                    className="auth-method"
+                    onClick={() => openView('bunker')}
+                    type="button"
+                  >
+                    <span className="auth-method-icon"><Smartphone size={18} /></span>
+                    <span>
+                      <strong>Aplicación de firma en otro dispositivo</strong>
+                      <small>Conexión mediante un enlace privado</small>
+                    </span>
+                    <span className="method-arrow">›</span>
+                  </button>
+                </div>
+              </details>
             </div>
           )}
 
@@ -727,17 +751,17 @@ export function AuthScreen({
               <div className="auth-panel-icon">
                 <KeyRound aria-hidden="true" size={20} />
               </div>
-              <h2>Importar llave privada</h2>
+              <h2>Usar clave secreta</h2>
               <p className="auth-muted">
-                Riesgo: una app maliciosa podría leer lo que pegues. Cuak no la envía a ningún servidor.
+                Una aplicación maliciosa podría leer lo que pegues. Cuak no envía la clave a ningún servidor.
               </p>
               <form className="auth-form" onSubmit={importPrivateKey}>
-                <label className="field-label" htmlFor="import-nsec">Llave nsec</label>
+                <label className="field-label" htmlFor="import-nsec">Clave secreta</label>
                 <textarea
                   autoComplete="off"
                   id="import-nsec"
                   name="nsec"
-                  placeholder="nsec1…"
+                  placeholder="Pega aquí tu clave secreta"
                   required
                   rows={2}
                   spellCheck={false}
@@ -781,8 +805,8 @@ export function AuthScreen({
               <div className="auth-panel-icon">
                 <Smartphone aria-hidden="true" size={20} />
               </div>
-              <h2>Firmante NIP-46</h2>
-              <div className="auth-switch" role="tablist" aria-label="Método NIP-46">
+              <h2>Aplicación de firma en otro dispositivo</h2>
+              <div className="auth-switch" role="tablist" aria-label="Método de conexión">
                 <button
                   aria-selected={bunkerMode === 'bunker-uri'}
                   className={bunkerMode === 'bunker-uri' ? 'is-selected' : ''}
@@ -805,14 +829,12 @@ export function AuthScreen({
                   role="tab"
                   type="button"
                 >
-                  Nostr Connect
+                  Otra aplicación
                 </button>
               </div>
               {bunkerMode === 'bunker-uri' ? (
                 <form className="auth-form" onSubmit={connectBunker}>
-                  <p className="auth-muted">
-                    Pega tu enlace <code>bunker://</code> o identificador NIP-05.
-                  </p>
+                  <p className="auth-muted">Pega el enlace privado de tu aplicación de firma.</p>
                   <label className="field-label" htmlFor="bunker-uri">Enlace del firmante</label>
                   <textarea
                     autoComplete="off"
@@ -830,13 +852,13 @@ export function AuthScreen({
               ) : (
                 <div className="auth-form">
                   <p className="auth-muted">
-                        Genera un enlace privado para pegarlo en tu app de firma.
+                    Genera un enlace privado para pegarlo en tu aplicación de firma.
                     La llave de conexión solo vive en esta sesión.
                   </p>
                   {nostrConnectUri && (
                     <>
                       <label className="field-label" htmlFor="nostr-connect-uri">
-                        Enlace Nostr Connect
+                        Enlace para la aplicación de firma
                       </label>
                       <textarea
                         id="nostr-connect-uri"
@@ -891,18 +913,18 @@ export function AuthScreen({
 
           {view === 'backup' && backupDraft && (
             <div className="auth-flow backup-flow">
+              {isNewAccountFlow && <span className="auth-kicker">PASO 2 DE 3</span>}
               <div className="auth-panel-icon warning-icon">
                 <ShieldAlert aria-hidden="true" size={20} />
               </div>
-              <h2>Respalda tu llave ahora</h2>
+              <h2>Respalda tu clave ahora</h2>
               <p className="backup-warning">
-                Si pierdes esta llave y la contraseña, pierdes la cuenta para siempre.
-                Cuak no puede recuperarla.
+                Esta clave es tu cuenta. Si la pierdes, no hay forma de recuperarla.
               </p>
               <p className="auth-muted">
                 Guárdala fuera de este dispositivo. No la compartas ni la pegues en sitios web.
               </p>
-              <label className="field-label" htmlFor="backup-key">Tu llave privada nsec</label>
+              <label className="field-label" htmlFor="backup-key">Tu clave secreta</label>
               <textarea
                 className="backup-key"
                 id="backup-key"
@@ -945,14 +967,58 @@ export function AuthScreen({
             </div>
           )}
 
+          {view === 'welcome' && backupDraft && (
+            <div className="auth-flow welcome-flow">
+              <span className="auth-kicker">PASO {welcomeStep === 1 ? '1' : '3'} DE 3</span>
+              {welcomeStep === 1 ? (
+                <>
+                  <h2>Lo que publicas es público</h2>
+                  <p className="auth-muted">
+                    Cualquier persona puede ver y compartir tus publicaciones. Evita
+                    incluir datos que no quieras hacer públicos.
+                  </p>
+                  <button
+                    className="auth-button auth-primary"
+                    onClick={() => setView('backup')}
+                    type="button"
+                  >
+                    Siguiente: respaldar mi clave
+                  </button>
+                </>
+              ) : (
+                <>
+                  <h2>Ya puedes empezar</h2>
+                  <p className="auth-muted">
+                    Puedes usar #cuak para encontrar a otras personas y añadir el
+                    hashtag de tu país si quieres. Ninguno se añadirá automáticamente.
+                  </p>
+                  <button
+                    className="button-secondary welcome-hashtag-link"
+                    onClick={() => finishWelcome('/explorar?tag=cuak')}
+                    type="button"
+                  >
+                    Explorar #cuak
+                  </button>
+                  <button
+                    className="auth-button auth-primary"
+                    onClick={() => finishWelcome()}
+                    type="button"
+                  >
+                    Empezar a explorar
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
           {error && <p className="auth-alert" role="alert">{error}</p>}
           {notice && <p className="auth-notice" role="status">{notice}</p>}
         </section>
       </div>
 
       <footer className="auth-footer">
-        <span>La llave privada no sale de tu navegador.</span>
-        <span>Cuak · Nostr</span>
+        <span>Tu clave secreta no sale de este dispositivo.</span>
+        <span>Cuak · Conversaciones abiertas</span>
       </footer>
     </main>
   )

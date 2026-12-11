@@ -7,42 +7,42 @@ export function PrivacyPage() {
       <section>
         <h2>Qué se guarda en este navegador</h2>
         <p>
-          Cuak puede guardar preferencias, relays, servidores de medios, listas personales,
-          cachés de interfaces y una llave local cifrada con contraseña. La llave privada
-          descifrada no se guarda en el navegador y el service worker no recibe llaves ni firmas.
+          Cuak puede guardar tus preferencias, servidores elegidos, listas personales,
+          datos temporales de la aplicación y una copia cifrada de tu clave secreta.
+          La clave descifrada no se guarda en el navegador ni en la copia de conexión.
         </p>
       </section>
       <section>
-        <h2>Relays y Nostr</h2>
+        <h2>Publicaciones y conexión</h2>
         <p>
-          Los relays reciben la dirección IP del dispositivo y los eventos públicos que
-          solicitas o publicas. Publicar en Nostr es público y casi imposible de borrar.
-          La aplicación no usa servidores propios ni una base de datos propia.
+          Cuak funciona sobre Nostr, una red abierta: lo que publicas es público y
+          casi imposible de borrar. Los servidores de conexión pueden ver la dirección
+          IP de tu dispositivo, las publicaciones que consultas y lo que compartes.
+          Cuak no mantiene servidores propios ni una base de datos central.
         </p>
       </section>
       <section>
-        <h2>Servidores de medios</h2>
+        <h2>Imágenes</h2>
         <p>
-          Las imágenes van a servidores de terceros configurados por el usuario. Esos
-          servidores pueden ver tu IP y conservar o distribuir las imágenes. Las imágenes
-          subidas son públicas y pueden ser casi imposibles de eliminar.
+          Las imágenes se envían a los servicios que hayas elegido. Esos servicios
+          pueden ver tu dirección IP y conservar o distribuir las imágenes publicadas.
         </p>
       </section>
       <section>
-        <h2>Verificaciones y búsqueda</h2>
+        <h2>Comprobaciones y búsquedas</h2>
         <p>
-          La verificación NIP-05 y la comprobación NIP-11 pueden contactar dominios de
-          terceros. Puedes desactivar la verificación NIP-05 automática en Ajustes.
-          Las búsquedas de texto de NIP-50 se envían a los relays compatibles o de respaldo
-          que estén configurados.
+          Al comprobar un nombre verificado, Cuak contacta el dominio asociado; al
+          comprobar servidores disponibles, contacta esos servidores. La búsqueda de
+          texto envía las palabras que escribes a los servidores seleccionados para
+          encontrar coincidencias. Puedes desactivar la comprobación automática del
+          nombre verificado en Ajustes.
         </p>
       </section>
       <section>
-        <h2>Sin analítica propia</h2>
+        <h2>Sin seguimiento publicitario</h2>
         <p>
-          Cuak no incluye analítica ni trackers de terceros. Los operadores de relays,
-          servidores de medios y dominios verificados pueden registrar sus propias
-          solicitudes según sus políticas.
+          Cuak no incluye analítica ni rastreadores publicitarios. Los servicios
+          externos pueden conservar sus propios registros según sus políticas.
         </p>
       </section>
     </article>

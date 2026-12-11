@@ -1,0 +1,23 @@
+[
+  { "code": "ar", "name": "Argentina", "primary": "argentina", "secondary": ["buenosaires", "cordoba"] },
+  { "code": "bo", "name": "Bolivia", "primary": "bolivia", "secondary": ["lapaz", "santacruz"] },
+  { "code": "br", "name": "Brasil", "primary": "brasil", "secondary": ["saopaulo", "riodejaneiro"] },
+  { "code": "cl", "name": "Chile", "primary": "chile", "secondary": ["santiago", "valparaiso"] },
+  { "code": "co", "name": "Colombia", "primary": "colombia", "secondary": ["bogota", "medellin"] },
+  { "code": "cr", "name": "Costa Rica", "primary": "costarica", "secondary": ["sanjose", "tico"] },
+  { "code": "cu", "name": "Cuba", "primary": "cuba", "secondary": ["lahabana", "cubanos"] },
+  { "code": "do", "name": "República Dominicana", "primary": "republicadominicana", "secondary": ["santodomingo", "rd"] },
+  { "code": "ec", "name": "Ecuador", "primary": "ecuador", "secondary": ["quito", "guayaquil"] },
+  { "code": "sv", "name": "El Salvador", "primary": "elsalvador", "secondary": ["sansalvador", "pulgarcito"] },
+  { "code": "gt", "name": "Guatemala", "primary": "guatemala", "secondary": ["antiguaguatemala", "chapines"] },
+  { "code": "ht", "name": "Haití", "primary": "haiti", "secondary": ["haitianos", "portauprince"] },
+  { "code": "hn", "name": "Honduras", "primary": "honduras", "secondary": ["tegucigalpa", "catrachos"] },
+  { "code": "mx", "name": "México", "primary": "mexico", "secondary": ["cdmx", "guadalajara"] },
+  { "code": "ni", "name": "Nicaragua", "primary": "nicaragua", "secondary": ["managua", "nica"] },
+  { "code": "pa", "name": "Panamá", "primary": "panama", "secondary": ["ciudaddepanama", "panamenos"] },
+  { "code": "py", "name": "Paraguay", "primary": "paraguay", "secondary": ["asuncion", "guarani"] },
+  { "code": "pe", "name": "Perú", "primary": "peru", "secondary": ["lima", "cusco"] },
+  { "code": "pr", "name": "Puerto Rico", "primary": "puertorico", "secondary": ["sanjuan", "boricua"] },
+  { "code": "uy", "name": "Uruguay", "primary": "uruguay", "secondary": ["montevideo", "uruguayos"] },
+  { "code": "ve", "name": "Venezuela", "primary": "venezuela", "secondary": ["caracas", "venezolanos"] }
+]

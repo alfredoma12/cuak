@@ -25,4 +25,24 @@ describe('isGarbageContent', () => {
     expect(isGarbageContent(`#${'hashtag'.repeat(18)}`)).toBe(false)
     expect(isGarbageContent(`nostr:${'a'.repeat(100)}`)).toBe(false)
   })
+
+  it('detecta hashes hexadecimales largos y JSON de telemetría', () => {
+    expect(isGarbageContent('45c40f17c87ed2dbc27b9cae71155223aa9216ade1874d6a')).toBe(true)
+    expect(
+      isGarbageContent(
+        '{"type":"zone_presence","zone":"north","devicePk":"abc","relays":["wss://r.example"],"metrics":{"online":1},"ttl":120}',
+      ),
+    ).toBe(true)
+  })
+
+  it('detecta texto largo dominado por símbolos, llaves y cifras', () => {
+    expect(isGarbageContent('{"x":1234567890,"y":9876543210,"z":[1,2,3,4,5]}........')).toBe(true)
+  })
+
+  it('no oculta frases normales, números en una frase, código corto ni URLs', () => {
+    expect(isGarbageContent('Hoy caminamos por el parque y luego tomamos un café.')).toBe(false)
+    expect(isGarbageContent('El número de referencia es 123456789012345678901234.')).toBe(false)
+    expect(isGarbageContent('El código "a1b2-c3d4" aparece en la pantalla.')).toBe(false)
+    expect(isGarbageContent(`https://example.com/${'a'.repeat(180)}`)).toBe(false)
+  })
 })

@@ -13,11 +13,13 @@ import { useNostrPublish } from '../hooks/useNostrPublish'
 import { useQueryClient } from '@tanstack/react-query'
 import type { EventTemplate } from 'nostr-tools/pure'
 import { usePrivacyPreferenceStore } from '../store/privacyPreferenceStore'
-import { NOSTR_BUILD_UPLOAD_URL } from '../config/media'
 import { useMediaServerStore } from '../store/mediaServerStore'
 import type { MediaServerProtocol } from '../lib/media/types'
 import { ModerationSettings } from '../components/ModerationSettings'
 import { Link } from 'react-router-dom'
+import { COUNTRY_HASHTAGS } from '../lib/nostr/countryTags'
+import { useCountryPreferenceStore } from '../store/countryPreferenceStore'
+import { FeedbackLink } from '../components/FeedbackLink'
 
 const stateLabels: Record<RelayConnectionState, string> = {
   connected: 'Conectado',
@@ -51,6 +53,8 @@ export function Settings() {
   )
   const trendLanguage = usePrivacyPreferenceStore((state) => state.trendLanguage)
   const setTrendLanguage = usePrivacyPreferenceStore((state) => state.setTrendLanguage)
+  const myCountry = useCountryPreferenceStore((state) => state.myCountry)
+  const setMyCountry = useCountryPreferenceStore((state) => state.setMyCountry)
   const mediaServers = useMediaServerStore((state) => state.servers)
   const addMediaServer = useMediaServerStore((state) => state.addServer)
   const removeMediaServer = useMediaServerStore((state) => state.removeServer)
@@ -74,11 +78,11 @@ export function Settings() {
       addRelay(relayInput)
       setRelayInput('')
       setError('')
-      setNotice('Relay agregado. Intentando conectar…')
+      setNotice('Servidor agregado. Intentando conectar…')
     } catch (reason) {
       setNotice('')
       setError(
-        reason instanceof Error ? reason.message : 'No se pudo agregar el relay.',
+        reason instanceof Error ? reason.message : 'No se pudo agregar el servidor.',
       )
     }
 
@@ -96,7 +100,7 @@ export function Settings() {
     try {
       const current = await relayList.refetch()
       if (current.isError || !current.data) {
-        throw new Error('No se pudo leer tu lista NIP-65 actual. Reintenta la lectura antes de publicar.')
+        throw new Error('No se pudo leer la lista actual de servidores. Vuelve a intentarlo antes de guardar.')
       }
       const publishRelays = [...new Set(
         relays
@@ -104,7 +108,7 @@ export function Settings() {
           .filter((relay): relay is string => relay !== null),
       )]
       if (publishRelays.length === 0) {
-        throw new Error('No hay relays wss:// públicos válidos para publicar en NIP-65.')
+        throw new Error('No hay servidores seguros válidos para guardar en tu cuenta.')
       }
       const previousRelays = [...new Set(
         current.data.event?.tags
@@ -123,12 +127,12 @@ export function Settings() {
         (relay) => !nextSet.has(normalizeRelayUrl(relay) ?? relay),
       )
       const confirmation = [
-        'Se publicará kind 10002 con estos relays de lectura y escritura:',
+        'Se guardarán estos servidores de conexión:',
         ...publishRelays.map((relay) => `• ${relay}`),
         '',
         current.data.event
           ? `Se agregan: ${added.length ? added.join(', ') : 'ninguno'}`
-          : 'No existe una lista NIP-65 previa.',
+          : 'Todavía no hay una lista guardada.',
         ...(current.data.event
           ? [`Se quitan: ${removed.length ? removed.join(', ') : 'ninguno'}`]
           : []),
@@ -147,10 +151,10 @@ export function Settings() {
         ]),
       }
       await publish(template)
-      setNotice('Lista NIP-65 publicada.')
+      setNotice('Lista de servidores guardada.')
       await queryClient.invalidateQueries({ queryKey: ['nostr-relay-list'] })
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'No se pudo publicar la lista NIP-65.')
+      setError(reason instanceof Error ? reason.message : 'No se pudo guardar la lista de servidores.')
     } finally {
       setRelayListBusy(false)
     }
@@ -175,29 +179,29 @@ export function Settings() {
         <h1 id="settings-title">Ajustes</h1>
       </header>
       <div className="settings-section">
-        <h2>Relays de Nostr</h2>
+        <h2>Servidores de conexión</h2>
         <p>
-          Esta lista se guarda solo en este navegador. Si has iniciado sesión, los relays
-          NIP-65 detectados se combinan con ella para lectura y escritura.
+          Esta lista se guarda solo en este navegador. Si tu cuenta tiene una lista de
+          servidores recomendados, Cuak los combinará con estos.
         </p>
         <form className="relay-add-form" onSubmit={handleAddRelay}>
-          <label className="sr-only" htmlFor="relay-url">Dirección del relay</label>
+          <label className="sr-only" htmlFor="relay-url">Dirección del servidor</label>
           <input
             autoComplete="url"
             id="relay-url"
             onChange={(event) => setRelayInput(event.currentTarget.value)}
-            placeholder="wss://relay.example"
+            placeholder="wss://servidor.example"
             type="url"
             value={relayInput}
           />
-          <button aria-label="Agregar relay" className="button-primary" type="submit">
+          <button aria-label="Agregar servidor" className="button-primary" type="submit">
             <Plus aria-hidden="true" size={18} />
             Agregar
           </button>
         </form>
         {error && <p className="settings-message is-error" role="alert">{error}</p>}
         {notice && <p className="settings-message" role="status">{notice}</p>}
-        <ul aria-label="Relays configurados" className="relay-list">
+        <ul aria-label="Servidores configurados" className="relay-list">
           {relays.map((relay) => {
             const status = statuses[relay] ?? { state: 'connecting' as const }
             const StatusIcon =
@@ -223,11 +227,11 @@ export function Settings() {
                   {stateLabels[status.state]}
                 </span>
                 <button
-                  aria-label={`Quitar relay ${relay}`}
+                  aria-label={`Quitar servidor ${relay}`}
                   className="relay-remove"
                   disabled={relays.length <= 1}
                   onClick={() => removeRelay(relay)}
-                  title={relays.length <= 1 ? 'Mantén al menos un relay' : 'Quitar relay'}
+                  title={relays.length <= 1 ? 'Mantén al menos un servidor' : 'Quitar servidor'}
                   type="button"
                 >
                   <Trash2 aria-hidden="true" size={17} />
@@ -237,15 +241,15 @@ export function Settings() {
           })}
         </ul>
         <p className="settings-footnote">
-          Si un relay no responde, se conserva en la lista y se volverá a intentar
+          Si un servidor no responde, se conserva en la lista y se volverá a intentar
           automáticamente.
         </p>
       </div>
       <div className="settings-section">
-        <h2>Relays NIP-65 de tu cuenta</h2>
+        <h2>Servidores recomendados por tu cuenta</h2>
         {!session && (
           <>
-            <p>Inicia sesión para consultar o publicar tu lista NIP-65.</p>
+            <p>Inicia sesión para consultar o guardar la lista de servidores de tu cuenta.</p>
             <button className="button-primary" onClick={() => useAuthStore.setState({ readOnly: false })} type="button">Iniciar sesión</button>
           </>
         )}
@@ -253,7 +257,7 @@ export function Settings() {
         {session && relayList.isError && (
           <>
             <p className="settings-message is-error" role="alert">
-              No se pudo leer la lista NIP-65. Se siguen usando los relays configurados.
+              No se pudo leer la lista. Se siguen usando los servidores configurados.
               <button onClick={() => void relayList.refetch()} type="button">Reintentar</button>
             </p>
           </>
@@ -261,11 +265,11 @@ export function Settings() {
         {session && relayList.data && (
           <>
             <div className="nip65-relay-groups">
-              <div><h3>Lectura detectados</h3><p>{relayList.data.read.length ? relayList.data.read.join(' · ') : 'No hay relays de lectura publicados.'}</p></div>
-              <div><h3>Escritura detectados</h3><p>{relayList.data.write.length ? relayList.data.write.join(' · ') : 'No hay relays de escritura publicados.'}</p></div>
+              <div><h3>Para consultar</h3><p>{relayList.data.read.length ? relayList.data.read.join(' · ') : 'No hay servidores recomendados para consultar.'}</p></div>
+              <div><h3>Para publicar</h3><p>{relayList.data.write.length ? relayList.data.write.join(' · ') : 'No hay servidores recomendados para publicar.'}</p></div>
             </div>
             {Array.from(new Set([...relayList.data.read, ...relayList.data.write])).length > 0 && (
-              <ul aria-label="Estado de relays detectados por NIP-65" className="nip65-relay-list">
+              <ul aria-label="Estado de servidores recomendados" className="nip65-relay-list">
                 {Array.from(new Set([...relayList.data.read, ...relayList.data.write])).map((relay) => {
                   const status = statuses[relay] ?? { state: 'connecting' as const }
                   return <li key={relay}><span className={`relay-status-dot ${status.state}`} /><span>{relay}</span><span className={`relay-status ${status.state}`}>{stateLabels[status.state]}</span></li>
@@ -273,19 +277,19 @@ export function Settings() {
               </ul>
             )}
             <p className="settings-footnote">
-              Cuak combina estas direcciones con las que configuraste aquí. Solo se aceptan relays wss:// públicos.
+              Cuak combina estas direcciones con las que configuraste aquí. Solo se aceptan conexiones seguras y públicas.
             </p>
             <button className="button-primary" disabled={relayListBusy} onClick={() => void publishRelayList()} type="button">
-              {relayListBusy ? 'Publicando…' : 'Publicar relays configurados con NIP-65'}
+              {relayListBusy ? 'Guardando…' : 'Guardar servidores en mi cuenta'}
             </button>
             <p className="settings-footnote">
-              Activos ahora: {readRelays.length} relays de lectura y {writeRelays.length} de escritura.
+              Activos ahora: {readRelays.length} para consultar y {writeRelays.length} para publicar.
             </p>
           </>
         )}
         {session && !relayList.isPending && !relayList.isError && !relayList.data && (
           <button className="button-primary" disabled={relayListBusy} onClick={() => void publishRelayList()} type="button">
-            Publicar relays configurados con NIP-65
+            Guardar servidores en mi cuenta
           </button>
         )}
       </div>
@@ -318,10 +322,10 @@ export function Settings() {
               <span className="media-server-order">{index + 1}.</span>
               <span className="media-server-url">{server.url}</span>
               <span className="media-server-protocol">
-                {server.protocol === 'blossom' ? 'Blossom (BUD-02)' : 'NIP-98'}
+                {server.protocol === 'blossom' ? 'Servidor principal' : 'Servidor alternativo'}
               </span>
               <button
-                aria-label={`Quitar servidor ${server.url}`}
+                aria-label={`Quitar servidor de imágenes ${server.url}`}
                 className="relay-remove"
                 disabled={mediaServers.length <= 1}
                 onClick={() => removeMediaServer(server.id)}
@@ -340,13 +344,13 @@ export function Settings() {
                 const protocol = event.currentTarget.value as MediaServerProtocol
                 setMediaProtocol(protocol)
                 setMediaServerInput(
-                  protocol === 'nostrbuild' ? NOSTR_BUILD_UPLOAD_URL : '',
+                  '',
                 )
               }}
               value={mediaProtocol}
             >
-              <option value="blossom">Blossom (kind 24242)</option>
-              <option value="nostrbuild">nostr.build (NIP-98)</option>
+              <option value="blossom">Servidor principal</option>
+              <option value="nostrbuild">Servidor alternativo</option>
             </select>
           </label>
           <label>
@@ -359,7 +363,7 @@ export function Settings() {
               placeholder={
                 mediaProtocol === 'blossom'
                   ? 'https://blossom.example'
-                  : NOSTR_BUILD_UPLOAD_URL
+                  : 'https://servidor.example/subida'
               }
               type="url"
               value={mediaServerInput}
@@ -374,14 +378,14 @@ export function Settings() {
           <p className="settings-message is-error" role="alert">{mediaServerError}</p>
         )}
         <p className="settings-footnote">
-          Se usa primero el servidor principal Blossom: {mediaServers[0]?.url ?? 'ninguno'}.
+          Se usa primero el servidor principal de imágenes: {mediaServers[0]?.url ?? 'ninguno'}.
           Si falla, Cuak prueba los siguientes.
         </p>
       </div>
       <div className="settings-section">
-        <h2 id="nip05-settings">Verificación de identidad</h2>
+        <h2 id="nip05-settings">Nombre verificado</h2>
         <p id="nip05-settings-description">
-          Al activarla, Cuak consulta el endpoint NIP-05 del dominio declarado para comprobar la clave pública.
+          Al activarla, Cuak consulta el dominio que figura en el perfil para comprobar su identidad.
         </p>
         <label className="settings-toggle">
           <input
@@ -390,7 +394,7 @@ export function Settings() {
             onChange={(event) => setVerifyNip05Automatically(event.currentTarget.checked)}
             type="checkbox"
           />
-          <span>Verificar NIP-05 automáticamente</span>
+          <span>Comprobar el nombre verificado automáticamente</span>
         </label>
       </div>
       <div className="settings-section">
@@ -411,9 +415,31 @@ export function Settings() {
         </label>
       </div>
       <div className="settings-section">
+        <h2 id="personalization">Personalización</h2>
+        <p>Esta preferencia se guarda solo en este navegador. No se añade a tu perfil ni a tus publicaciones.</p>
+        <label className="settings-field" htmlFor="my-country">
+          <span>Mi país (opcional)</span>
+          <select
+            id="my-country"
+            onChange={(event) => setMyCountry(event.currentTarget.value || null)}
+            value={myCountry ?? ''}
+          >
+            <option value="">No seleccionar</option>
+            {COUNTRY_HASHTAGS.map((country) => (
+              <option key={country.code} value={country.code}>{country.name}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="settings-section">
         <h2>Privacidad</h2>
-        <p>Consulta qué información conserva el navegador y qué ven los relays y servidores de medios.</p>
+        <p>Consulta qué información conserva el navegador y qué ven los servidores de conexión y de imágenes.</p>
         <Link className="button-secondary" to="/privacidad">Abrir privacidad</Link>
+      </div>
+      <div className="settings-section">
+        <h2>Comentarios</h2>
+        <p>Cuéntanos qué funciona bien y qué podemos mejorar.</p>
+        <FeedbackLink className="button-secondary" />
       </div>
       <ModerationSettings />
     </section>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, LoaderCircle, Radio } from 'lucide-react'
-import { npubEncode } from 'nostr-tools/nip19'
+import { shortPublicId } from '../lib/display/publicId'
 import { Virtuoso } from 'react-virtuoso'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import type { Event } from 'nostr-tools/pure'
@@ -28,6 +28,13 @@ import {
 import { useAuthStore } from '../store/authStore'
 import { useRelayStore } from '../store/relayStore'
 import { usePrivacyPreferenceStore } from '../store/privacyPreferenceStore'
+import {
+  CountryFeedPanel,
+  CountryHashtagFollowButton,
+} from '../components/CountryFeedPanel'
+import { COUNTRY_HASHTAGS } from '../lib/nostr/countryTags'
+import { useCountryPreferenceStore } from '../store/countryPreferenceStore'
+import { useHomeFeedStore } from '../store/homeFeedStore'
 
 function SkeletonPost() {
   return (
@@ -61,6 +68,18 @@ export function Explore() {
     (state) => state.verifyNip05Automatically,
   )
   const trendLanguage = usePrivacyPreferenceStore((state) => state.trendLanguage)
+  const myCountry = useCountryPreferenceStore((state) => state.myCountry)
+  const [countryView, setCountryView] = useState<'latinAmerica' | 'myCountry' | null>(null)
+  const setHomeFeedTab = useHomeFeedStore((state) => state.setActiveTab)
+  const selectedCountry = COUNTRY_HASHTAGS.find((country) => country.code === myCountry)
+  const exploreCountryTags = countryView === 'myCountry'
+    ? selectedCountry
+      ? [selectedCountry.primary, ...selectedCountry.secondary]
+      : []
+    : COUNTRY_HASHTAGS.flatMap((country) => [country.primary, ...country.secondary])
+  useEffect(() => {
+    if (countryView === 'myCountry' && !selectedCountry) setCountryView(null)
+  }, [countryView, selectedCountry])
   const nip05 = useNip05Resolution(
     detected?.type === 'nip05' ? detected.identifier : '',
   )
@@ -128,7 +147,7 @@ export function Explore() {
         <div className="feed-title-row">
           <div>
             <h1 id="explore-title">Explorar</h1>
-            <span className="sample-label">TENDENCIAS Y BÚSQUEDA EN NOSTR</span>
+            <span className="sample-label">TENDENCIAS Y BÚSQUEDA</span>
           </div>
         </div>
         <SearchBox
@@ -136,6 +155,9 @@ export function Explore() {
           placeholder="Buscar publicaciones, personas o hashtags"
           value={detected?.type === 'invalid' ? '' : rawQuery}
         />
+        <Link className="cuak-hashtag-callout" to="/explorar?tag=cuak">
+          Punto de encuentro: #cuak
+        </Link>
       </header>
 
       {searchError && <p className="search-page-error" role="alert">{searchError}</p>}
@@ -144,13 +166,13 @@ export function Explore() {
         <section className="feed-state" aria-live="polite">
           {!nip05Enabled ? (
             <>
-              <h2>Verificación NIP-05 desactivada</h2>
+              <h2>Comprobación del nombre verificado desactivada</h2>
               <p>Actívala en Ajustes para resolver este identificador sin enviar consultas a dominios de terceros.</p>
             </>
           ) : nip05.isPending ? (
-            <><LoaderCircle aria-hidden="true" size={20} /><h2>Verificando NIP-05…</h2></>
+            <><LoaderCircle aria-hidden="true" size={20} /><h2>Comprobando el nombre verificado…</h2></>
           ) : nip05.isError || nip05.data === null ? (
-            <><CircleAlert aria-hidden="true" size={20} /><h2>No se pudo verificar ese NIP-05</h2><p>Comprueba el identificador e inténtalo de nuevo.</p></>
+            <><CircleAlert aria-hidden="true" size={20} /><h2>No se pudo comprobar el nombre</h2><p>Comprueba el identificador e inténtalo de nuevo.</p></>
           ) : null}
         </section>
       )}
@@ -180,18 +202,18 @@ export function Explore() {
           {!search.isDebouncing && (search.relayPlan?.usedRelays.length ?? 0) > 0 && (
             <div className="search-relay-info" role="note">
               <p>
-                Relays usados:{' '}
+                Servidores usados:{' '}
                 {search.relayPlan?.usedRelays.map((relay) => (
                   <code key={relay}>{relay}</code>
                 ))}
               </p>
-              <p>El texto de búsqueda se envía a estos relays para buscar coincidencias.</p>
+              <p>El texto de búsqueda se envía a estos servidores para encontrar coincidencias.</p>
               {search.relayPlan?.fallbackUsed && (
-                <p>Ningún relay configurado anunció NIP-50; se usaron los relays de respaldo.</p>
+                <p>Ningún servidor configurado ofrece búsqueda por texto; se usaron servidores alternativos.</p>
               )}
               {(search.relayPlan?.unknownRelays.length ?? 0) > 0 && (
                 <p>
-                  No se pudo confirmar el soporte NIP-50 de:{' '}
+                  No se pudo confirmar la búsqueda por texto en:{' '}
                   {search.relayPlan?.unknownRelays.join(', ')}. Se consideran desconocidos,
                   no incompatibles.
                 </p>
@@ -201,7 +223,7 @@ export function Explore() {
           {(search.isDebouncing || search.isPending) && (
             <div className="feed-state" role="status">
               <LoaderCircle aria-hidden="true" size={20} />
-              <p>{search.isDebouncing ? 'Esperando para buscar…' : 'Buscando en relays con NIP-50…'}</p>
+              <p>{search.isDebouncing ? 'Esperando para buscar…' : 'Buscando en los servidores disponibles…'}</p>
             </div>
           )}
           {search.isError && !search.isDebouncing && (
@@ -214,8 +236,8 @@ export function Explore() {
           )}
           {!search.isDebouncing && search.isSuccess && searchData && !searchData.supported && (
             <section className="feed-state">
-              <h2>No hay relays de búsqueda disponibles</h2>
-              <p>Revisa la lista de respaldo en la configuración de Cuak.</p>
+              <h2>No hay servidores de búsqueda disponibles</h2>
+              <p>Revisa la configuración de búsqueda de Cuak.</p>
             </section>
           )}
           {!search.isDebouncing && search.isSuccess && searchData?.supported && activeTab === 'posts' && searchData.events.length === 0 && (
@@ -225,7 +247,7 @@ export function Explore() {
             <SearchPostResults events={searchData.events} onRequireAuth={() => useAuthStore.setState({ readOnly: false })} />
           )}
           {!search.isDebouncing && search.isSuccess && searchData?.supported && activeTab === 'people' && searchPeople.length === 0 && (
-            <section className="feed-state"><h2>No se encontraron personas</h2><p>Los relays pueden no tener perfiles que coincidan con ese nombre.</p></section>
+            <section className="feed-state"><h2>No se encontraron personas</h2><p>Puede que los servidores no tengan perfiles que coincidan con ese nombre.</p></section>
           )}
           {!search.isDebouncing && search.isSuccess && searchData?.supported && activeTab === 'people' && searchPeople.length > 0 && (
             <ul className="search-people-list">
@@ -233,7 +255,7 @@ export function Explore() {
                 const name =
                   displayProfileText(person.metadata, 'display_name') ||
                   displayProfileText(person.metadata, 'name') ||
-                  `${npubEncode(person.pubkey).slice(0, 12)}…`
+                  shortPublicId(person.pubkey)
                 const handle = displayProfileText(person.metadata, 'name')
                 return (
                   <li className="search-person-row" key={person.pubkey}>
@@ -242,7 +264,7 @@ export function Explore() {
                     </Link>
                     <div className="connection-details">
                       <Link className="connection-name" to={`/perfil/${person.pubkey}`}>{name}</Link>
-                      <span>{handle ? `@${handle.replace(/^@/, '')}` : `${npubEncode(person.pubkey).slice(0, 12)}…`}</span>
+                      <span>{handle ? `@${handle.replace(/^@/, '')}` : shortPublicId(person.pubkey)}</span>
                     </div>
                     <FollowButton
                       onRequireAuth={() => useAuthStore.setState({ readOnly: false })}
@@ -261,6 +283,62 @@ export function Explore() {
       )}
 
       {!rawTag && !hasTextSearch && detected?.type !== 'nip05' && (
+        <>
+        <div aria-label="Feeds por hashtag de país" className="country-explore-tabs" role="tablist">
+          <button
+            aria-label="Abrir feed Para ti"
+            aria-selected={false}
+            className="country-navigation-tab"
+            onClick={() => {
+              setHomeFeedTab('forYou')
+              navigate('/')
+            }}
+            role="tab"
+            type="button"
+          >
+            Para ti
+          </button>
+          <button
+            aria-label="Abrir feed Siguiendo"
+            aria-selected={false}
+            className="country-navigation-tab"
+            onClick={() => {
+              setHomeFeedTab('following')
+              navigate('/')
+            }}
+            role="tab"
+            type="button"
+          >
+            Siguiendo
+          </button>
+          <button
+            aria-selected={countryView === 'latinAmerica'}
+            className={countryView === 'latinAmerica' ? 'is-selected' : ''}
+            onClick={() => setCountryView(countryView === 'latinAmerica' ? null : 'latinAmerica')}
+            role="tab"
+            type="button"
+          >
+            Latinoamérica
+          </button>
+          {myCountry && (
+            <button
+              aria-selected={countryView === 'myCountry'}
+              className={countryView === 'myCountry' ? 'is-selected' : ''}
+              onClick={() => setCountryView(countryView === 'myCountry' ? null : 'myCountry')}
+              role="tab"
+              type="button"
+            >
+              Mi país
+            </button>
+          )}
+        </div>
+        {countryView && (
+          <CountryFeedPanel
+            followHashtag={countryView === 'myCountry' ? selectedCountry?.primary : undefined}
+            tags={exploreCountryTags}
+            title={countryView === 'latinAmerica' ? 'Latinoamérica' : 'Mi país'}
+          />
+        )}
         <section aria-labelledby="explore-trends-title" className="explore-trends">
           <h2 id="explore-trends-title">Tendencias · últimas 24 horas</h2>
           <p>
@@ -302,6 +380,7 @@ export function Explore() {
             </ol>
           )}
         </section>
+        </>
       )}
     </section>
   )
@@ -451,7 +530,10 @@ function HashtagResults({
   return (
     <>
       <header className="feed-header hashtag-header">
-        <h2>#{tag}</h2>
+        <div className="country-feed-heading">
+          <h2>#{tag}</h2>
+          <CountryHashtagFollowButton hashtag={tag} />
+        </div>
         <span className="sample-label">PUBLICACIONES RECIENTES</span>
       </header>
       {feed.liveEvents.length > 0 && (
@@ -465,7 +547,7 @@ function HashtagResults({
         <section className="feed-state" role="alert">
           <CircleAlert aria-hidden="true" size={22} />
           <h2>No se pudo cargar el hashtag</h2>
-          <p>{feed.error instanceof Error ? feed.error.message : 'Comprueba los relays e inténtalo de nuevo.'}</p>
+          <p>{feed.error instanceof Error ? feed.error.message : 'Comprueba tu conexión e inténtalo de nuevo.'}</p>
           <button className="feed-retry-button" onClick={() => void feed.refetch()} type="button">Reintentar</button>
         </section>
       )}

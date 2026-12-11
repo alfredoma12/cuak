@@ -207,7 +207,7 @@ function ReportDialog({
         </header>
         {reported ? (
           <>
-            <p>El reporte NIP-56 es público. Puedes silenciar a esta cuenta para que no aparezca en tu experiencia.</p>
+            <p>El reporte es público. Puedes silenciar a esta cuenta para que no aparezca en tu experiencia.</p>
             <button
               className="button-primary"
               onClick={() => {
@@ -222,7 +222,7 @@ function ReportDialog({
           </>
         ) : (
           <>
-            <p>El reporte se publica como evento NIP-56: los relays y otras personas podrán verlo.</p>
+            <p>El reporte se comparte públicamente: otras personas y servicios podrán verlo.</p>
             <label className="settings-field" htmlFor="report-category">
               <span>Categoría</span>
               <select

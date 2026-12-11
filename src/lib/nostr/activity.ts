@@ -7,6 +7,7 @@ import {
   subscribeToEventFilter,
   type FeedPage,
 } from './events'
+import { hasExcessCountryHashtags } from './countryTags'
 
 export async function fetchHashtagPage(
   relays: string[],
@@ -18,6 +19,7 @@ export async function fetchHashtagPage(
   if (!/^[\p{L}\p{N}_-]{1,64}$/u.test(normalizedTag)) {
     throw new Error('El hashtag no es válido.')
   }
+
   const sourceEvents = await fetchEventsByFilter(
     relays,
     {
@@ -48,6 +50,84 @@ export async function fetchHashtagPage(
       ? last.created_at - 1
       : undefined,
   }
+}
+
+export async function fetchCountryHashtagPage(
+  relays: string[],
+  tags: string[],
+  until?: number,
+  signal?: AbortSignal,
+): Promise<FeedPage> {
+  const normalizedTags = [...new Set(
+    tags.map((tag) => tag.replace(/^#/, '').trim().toLowerCase())
+      .filter((tag) => /^[\p{L}\p{N}_-]{1,64}$/u.test(tag)),
+  )]
+  if (normalizedTags.length === 0) return { events: [], nextUntil: undefined }
+
+  const groups: string[][] = []
+  for (let index = 0; index < normalizedTags.length; index += 20) {
+    groups.push(normalizedTags.slice(index, index + 20))
+  }
+  const pages = await Promise.all(groups.map((group) =>
+    fetchEventsByFilter(relays, {
+      kinds: [1],
+      '#t': group,
+      limit: FEED_PAGE_SIZE,
+      ...(until === undefined ? {} : { until }),
+    }, signal),
+  ))
+  const sourceEvents = [...new Map(pages.flat().map((event) => [event.id, event])).values()]
+    .sort((a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id))
+  const allowedTags = new Set(normalizedTags)
+  const events = sourceEvents.filter((event) =>
+    event.kind === 1 &&
+    isDisplayableEvent(event) &&
+    isRootPost(event) &&
+    !hasExcessCountryHashtags(event) &&
+    event.tags.some((tag) =>
+      tag[0] === 't' &&
+      allowedTags.has((tag[1] ?? '').replace(/^#/, '').trim().toLowerCase()),
+    ),
+  ).slice(0, FEED_PAGE_SIZE)
+  const cursorEvent = sourceEvents[FEED_PAGE_SIZE - 1]
+  return {
+    events,
+    nextUntil: sourceEvents.length >= FEED_PAGE_SIZE && cursorEvent
+      ? cursorEvent.created_at - 1
+      : undefined,
+  }
+}
+
+export function subscribeToLiveCountryHashtags(
+  relays: string[],
+  tags: string[],
+  since: number,
+  onEvent: (event: Event) => void,
+  onFailure: (message: string) => void,
+) {
+  const uniqueTags = [...new Set(tags.map((tag) => tag.replace(/^#/, '').trim().toLowerCase()))]
+  const subscriptions: ReturnType<typeof subscribeToEventFilter>[] = []
+  for (let index = 0; index < uniqueTags.length; index += 20) {
+    const tagGroup = uniqueTags.slice(index, index + 20)
+    if (tagGroup.length === 0) continue
+    subscriptions.push(subscribeToEventFilter(
+      relays,
+      { kinds: [1], '#t': tagGroup, since, limit: MAX_LIVE_EVENTS },
+      (event) => {
+        if (
+          isDisplayableEvent(event) &&
+          isRootPost(event) &&
+          !hasExcessCountryHashtags(event) &&
+          event.tags.some((tag) =>
+            tag[0] === 't' &&
+            tagGroup.includes((tag[1] ?? '').replace(/^#/, '').trim().toLowerCase()),
+          )
+        ) onEvent(event)
+      },
+      onFailure,
+    ))
+  }
+  return { close: () => subscriptions.forEach((subscription) => subscription.close()) }
 }
 
 export async function fetchNotificationPage(

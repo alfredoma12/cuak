@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useRef, useEffect, useState } from 'react'
 import { parse as parseNip27 } from 'nostr-tools/nip27'
 import { npubEncode } from 'nostr-tools/nip19'
+import { shortPublicId } from '../lib/display/publicId'
 import { Virtuoso } from 'react-virtuoso'
 import { useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, LoaderCircle, Radio } from 'lucide-react'
-import { FEED_PAGE_SIZE } from '../config/relays'
+import { FEED_PAGE_SIZE, MAX_LIVE_EVENTS } from '../config/relays'
 import { PostComposer } from '../components/PostComposer'
 import { Post } from '../components/Post'
 import { useFeed } from '../hooks/useFeed'
@@ -20,6 +21,10 @@ import { useAuthStore } from '../store/authStore'
 import { useMentionStore } from '../store/mentionStore'
 import { useContacts } from '../hooks/useContacts'
 import { useHomeFeedStore } from '../store/homeFeedStore'
+import { CountryFeedPanel } from '../components/CountryFeedPanel'
+import { COUNTRY_HASHTAGS } from '../lib/nostr/countryTags'
+import { useCountryPreferenceStore } from '../store/countryPreferenceStore'
+import { useCountryHashtagFeed } from '../hooks/useCountryHashtagFeed'
 
 function SkeletonPost() {
   return (
@@ -41,6 +46,26 @@ export function Home() {
   const session = useAuthStore((state) => state.session)
   const activeTab = useHomeFeedStore((state) => state.activeTab)
   const setActiveTab = useHomeFeedStore((state) => state.setActiveTab)
+  const myCountry = useCountryPreferenceStore((state) => state.myCountry)
+  const followedHashtags = useCountryPreferenceStore((state) => state.followedHashtags)
+  const countryFeedTags = useMemo(
+    () => activeTab === 'myCountry'
+      ? COUNTRY_HASHTAGS.find((country) => country.code === myCountry)
+        ? [
+            COUNTRY_HASHTAGS.find((country) => country.code === myCountry)!.primary,
+            ...COUNTRY_HASHTAGS.find((country) => country.code === myCountry)!.secondary,
+          ]
+        : []
+      : COUNTRY_HASHTAGS.flatMap((country) => [country.primary, ...country.secondary]),
+    [activeTab, myCountry],
+  )
+  useEffect(() => {
+    if (activeTab === 'myCountry' && !myCountry) setActiveTab('forYou')
+  }, [activeTab, myCountry, setActiveTab])
+  const followedTagFeed = useCountryHashtagFeed(
+    followedHashtags,
+    activeTab === 'forYou' && followedHashtags.length > 0,
+  )
   const contacts = useContacts(session?.pubkey)
   const followingAuthors = useMemo(
     () => contacts.data?.pubkeys.slice(-500) ?? [],
@@ -54,18 +79,64 @@ export function Home() {
     enabled: activeTab === 'following' && Boolean(session) && !contacts.isPending && followingAuthors.length > 0,
     scope: 'following-feed',
   })
-  const feed = activeTab === 'following' ? followingFeed : forYouFeed
+  const combinedForYouEvents = useMemo(() => {
+    const unique = new Map(
+      [...forYouFeed.events, ...(activeTab === 'forYou' ? followedTagFeed.events : [])]
+        .map((event) => [event.id, event]),
+    )
+    return [...unique.values()].sort(
+      (a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id),
+    )
+  }, [activeTab, followedTagFeed.events, forYouFeed.events])
+  const combinedForYouLiveEvents = useMemo(() => {
+    const unique = new Map(
+      [...forYouFeed.liveEvents, ...(activeTab === 'forYou' ? followedTagFeed.liveEvents : [])]
+        .map((event) => [event.id, event]),
+    )
+    return [...unique.values()]
+      .sort((a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id))
+      .slice(0, MAX_LIVE_EVENTS)
+  }, [activeTab, followedTagFeed.liveEvents, forYouFeed.liveEvents])
+  const feed = activeTab === 'following'
+    ? followingFeed
+    : activeTab === 'forYou'
+      ? {
+          ...forYouFeed,
+          events: combinedForYouEvents,
+          liveEvents: combinedForYouLiveEvents,
+          hasNextPage: forYouFeed.hasNextPage || followedTagFeed.hasNextPage,
+          isFetchingNextPage:
+            forYouFeed.isFetchingNextPage || followedTagFeed.isFetchingNextPage,
+          isFetchNextPageError:
+            forYouFeed.isFetchNextPageError || followedTagFeed.isFetchNextPageError,
+          loadNewEvents: () => {
+            forYouFeed.loadNewEvents()
+            followedTagFeed.loadNewEvents()
+          },
+        }
+      : forYouFeed
+  const showStandardFeed =
+    activeTab === 'forYou' ||
+    (activeTab === 'following' && Boolean(session) && followingAuthors.length > 0)
   const listEnd = useRef<HTMLDivElement>(null)
   const pageFetchLocked = useRef(false)
   const lastRequestedPageCount = useRef<number | null>(null)
   const sentinelArmed = useRef(true)
   const [visibleRange, setVisibleRange] = useState({ startIndex: 0, endIndex: 8 })
-  const pageCount = feed.data?.pages.length ?? 0
+  const pageCount =
+    (feed.data?.pages.length ?? 0) +
+    (activeTab === 'forYou' ? followedTagFeed.data?.pages.length ?? 0 : 0)
 
   const requestNextPage = useCallback((force = false) => {
+    const hasNextPage = activeTab === 'forYou'
+      ? forYouFeed.hasNextPage || followedTagFeed.hasNextPage
+      : feed.hasNextPage
+    const isFetchingNextPage = activeTab === 'forYou'
+      ? forYouFeed.isFetchingNextPage || followedTagFeed.isFetchingNextPage
+      : feed.isFetchingNextPage
     if (
-      !feed.hasNextPage ||
-      feed.isFetchingNextPage ||
+      !hasNextPage ||
+      isFetchingNextPage ||
       pageFetchLocked.current ||
       (!force && lastRequestedPageCount.current === pageCount)
     ) {
@@ -74,15 +145,29 @@ export function Home() {
 
     pageFetchLocked.current = true
     lastRequestedPageCount.current = pageCount
-    void feed.fetchNextPage().then(
-      () => {
-        pageFetchLocked.current = false
-      },
-      () => {
-        pageFetchLocked.current = false
-      },
-    )
-  }, [feed.fetchNextPage, feed.hasNextPage, feed.isFetchingNextPage, pageCount])
+    const requests: Promise<unknown>[] = []
+    if (activeTab === 'forYou') {
+      if (forYouFeed.hasNextPage) requests.push(forYouFeed.fetchNextPage())
+      if (followedTagFeed.hasNextPage) requests.push(followedTagFeed.fetchNextPage())
+    } else if (feed.hasNextPage) {
+      requests.push(feed.fetchNextPage())
+    }
+    void Promise.allSettled(requests).then(() => {
+      pageFetchLocked.current = false
+    })
+  }, [
+    activeTab,
+    feed.fetchNextPage,
+    feed.hasNextPage,
+    feed.isFetchingNextPage,
+    followedTagFeed.fetchNextPage,
+    followedTagFeed.hasNextPage,
+    followedTagFeed.isFetchingNextPage,
+    forYouFeed.fetchNextPage,
+    forYouFeed.hasNextPage,
+    forYouFeed.isFetchingNextPage,
+    pageCount,
+  ])
 
   useEffect(() => {
     lastRequestedPageCount.current = null
@@ -154,7 +239,7 @@ export function Home() {
       const name =
         (typeof profile?.display_name === 'string' && profile.display_name.trim()) ||
         (typeof profile?.name === 'string' && profile.name.trim()) ||
-        `${npubEncode(pubkey).slice(0, 10)}…`
+        `@${shortPublicId(pubkey)}`
       return { pubkey, npub: npubEncode(pubkey), name }
     })
     setMentionCandidates(candidates)
@@ -217,7 +302,7 @@ export function Home() {
         <div className="feed-title-row">
           <div>
             <h1>Inicio</h1>
-            <span className="sample-label">PUBLICACIONES DE LOS RELAYS</span>
+            <span className="sample-label">PUBLICACIONES RECIENTES</span>
           </div>
         </div>
         <div aria-label="Tipo de feed" className="feed-tabs" role="tablist">
@@ -239,8 +324,37 @@ export function Home() {
           >
             Siguiendo
           </button>
+          <button
+            aria-selected={activeTab === 'latinAmerica'}
+            className={`feed-tab${activeTab === 'latinAmerica' ? ' is-selected' : ''}`}
+            onClick={() => setActiveTab('latinAmerica')}
+            role="tab"
+            type="button"
+          >
+            Latinoamérica
+          </button>
+          {myCountry && (
+            <button
+              aria-selected={activeTab === 'myCountry'}
+              className={`feed-tab${activeTab === 'myCountry' ? ' is-selected' : ''}`}
+              onClick={() => setActiveTab('myCountry')}
+              role="tab"
+              type="button"
+            >
+              Mi país
+            </button>
+          )}
         </div>
       </header>
+      {(activeTab === 'latinAmerica' || activeTab === 'myCountry') && (
+        <CountryFeedPanel
+          followHashtag={activeTab === 'myCountry'
+            ? COUNTRY_HASHTAGS.find((country) => country.code === myCountry)?.primary
+            : undefined}
+          tags={countryFeedTags}
+          title={activeTab === 'latinAmerica' ? 'Latinoamérica' : 'Mi país'}
+        />
+      )}
       {activeTab === 'following' && !session && (
         <section className="feed-state">
           <h2>Inicia sesión para ver Siguiendo</h2>
@@ -257,7 +371,7 @@ export function Home() {
         <section className="feed-state" role="alert">
           <CircleAlert aria-hidden="true" size={22} />
           <h2>No se pudo leer tu lista de seguidos</h2>
-          <p>Comprueba los relays y vuelve a intentarlo.</p>
+          <p>Comprueba tu conexión y vuelve a intentarlo.</p>
           <button className="feed-retry-button" onClick={() => void contacts.refetch()} type="button">Reintentar</button>
         </section>
       )}
@@ -268,7 +382,7 @@ export function Home() {
           <button className="feed-retry-button" onClick={() => setActiveTab('forYou')} type="button">Explorar Para ti</button>
         </section>
       )}
-      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.liveEvents.length > 0 && (
+      {showStandardFeed && feed.liveEvents.length > 0 && (
         <button
           className="new-posts-banner"
           onClick={feed.loadNewEvents}
@@ -277,7 +391,7 @@ export function Home() {
           Ver {feed.liveEvents.length} publicaciones nuevas
         </button>
       )}
-      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.liveError && (
+      {showStandardFeed && feed.liveError && (
         <p className="feed-inline-status" role="status">
           <Radio aria-hidden="true" size={15} />
           {feed.liveError}
@@ -285,19 +399,19 @@ export function Home() {
       )}
       <PostComposer intent={{ kind: 'note' }} onRequireAuth={requireAuth} />
 
-      {(activeTab === 'forYou' || (session && !contacts.isPending && followingAuthors.length > 0)) && feed.isPending && (
+      {showStandardFeed && feed.isPending && (
         <div aria-label="Cargando publicaciones" className="post-list">
           {Array.from({ length: 5 }, (_, index) => <SkeletonPost key={index} />)}
         </div>
       )}
 
-      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.isError && feed.events.length === 0 && (
+      {showStandardFeed && feed.isError && feed.events.length === 0 && (
         <section aria-labelledby="feed-error-title" className="feed-state">
           <CircleAlert aria-hidden="true" size={22} />
           <h2 id="feed-error-title">No se pudo cargar el feed</h2>
           <p>
-            Comprueba tu conexión o revisa los relays en Ajustes. Se intentó consultar
-            {` ${relays.length} `}relays.
+            Comprueba tu conexión o revisa los servidores de conexión en Ajustes. Se intentó consultar
+            {` ${relays.length} `}servidores.
           </p>
           <button
             className="feed-retry-button"
@@ -310,11 +424,11 @@ export function Home() {
         </section>
       )}
 
-      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.isSuccess && feed.events.length === 0 && (
+      {showStandardFeed && feed.isSuccess && feed.events.length === 0 && (
         <section aria-labelledby="feed-empty-title" className="feed-state">
           <Radio aria-hidden="true" size={22} />
           <h2 id="feed-empty-title">No hay publicaciones recientes</h2>
-          <p>Los relays respondieron, pero no encontraron notas públicas para mostrar.</p>
+          <p>Los servidores respondieron, pero no encontraron publicaciones para mostrar.</p>
           <button
             className="feed-retry-button"
             disabled={feed.isFetching}
@@ -326,7 +440,7 @@ export function Home() {
         </section>
       )}
 
-      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.events.length > 0 && (
+      {showStandardFeed && feed.events.length > 0 && (
         <section aria-label="Publicaciones recientes" className="virtual-post-list">
           <Virtuoso
             computeItemKey={(_, event) => event.id}
@@ -373,13 +487,13 @@ export function Home() {
         </section>
       )}
 
-      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.isFetching && !feed.isPending && !feed.isFetchingNextPage && (
+      {showStandardFeed && feed.isFetching && !feed.isPending && !feed.isFetchingNextPage && (
         <span aria-live="polite" className="sr-only">Actualizando el feed</span>
       )}
-      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.events.length > 0 && !feed.hasNextPage && (
+      {showStandardFeed && feed.events.length > 0 && !feed.hasNextPage && (
         <p className="feed-end-message">Ya estás al día.</p>
       )}
-      {(activeTab === 'forYou' || (session && followingAuthors.length > 0)) && feed.isSuccess && feed.events.length > 0 && feed.events.length < FEED_PAGE_SIZE && (
+      {showStandardFeed && feed.isSuccess && feed.events.length > 0 && feed.events.length < FEED_PAGE_SIZE && (
         <span className="sr-only">No hay más publicaciones cargadas.</span>
       )}
     </>
