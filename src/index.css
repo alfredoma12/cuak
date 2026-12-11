@@ -1999,12 +1999,46 @@ a:hover {
 
 /* Authentication */
 .auth-screen {
+  position: relative;
+  isolation: isolate;
   display: flex;
   min-height: 100vh;
   flex-direction: column;
   padding: 0 max(24px, calc((100vw - 980px) / 2));
   color: #e7e9ea;
   background: #000000;
+}
+
+.auth-neon-background {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  background: #000000;
+  pointer-events: none;
+}
+
+.auth-neon-loading {
+  position: absolute;
+  inset: 0;
+  background: #000000;
+}
+
+.auth-neon-scrim {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at center, rgb(0 0 0 / 35%) 0%, rgb(0 0 0 / 58%) 72%),
+    rgb(0 0 0 / 25%);
+  pointer-events: none;
+}
+
+.auth-header,
+.auth-layout,
+.auth-footer {
+  position: relative;
+  z-index: 1;
 }
 
 .auth-header {
@@ -3872,6 +3906,142 @@ a:hover {
 .pwa-banner button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+.pwa-draft-note {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.install-recommendation {
+  align-items: center;
+  background: #101418;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  margin: 12px;
+  padding: 12px 16px;
+}
+
+.install-recommendation-copy p {
+  margin: 0;
+}
+
+.install-guidance {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  gap: 6px;
+  margin-top: 6px !important;
+}
+
+.install-recommendation-actions {
+  align-items: center;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.install-dismiss {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  padding: 8px;
+}
+
+.install-dismiss:hover,
+.install-dismiss:focus-visible {
+  color: var(--ink);
+}
+
+.official-account-card {
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: flex;
+  gap: 12px;
+  margin: 12px;
+  padding: 12px;
+}
+
+.official-account-avatar {
+  align-items: center;
+  background: var(--surface-soft);
+  border-radius: 50%;
+  display: flex;
+  flex: 0 0 42px;
+  height: 42px;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.official-account-avatar img {
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.official-account-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.official-account-name {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.official-account-content p {
+  color: var(--muted);
+  font-size: 0.88rem;
+  margin: 3px 0 0;
+}
+
+.official-account-error {
+  color: #f87171;
+}
+
+.official-account-error button {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  margin-left: 6px;
+  text-decoration: underline;
+}
+
+.official-account-badge {
+  color: var(--accent);
+  display: inline-block;
+  font-size: 0.82rem;
+  margin: 3px 0 8px;
+}
+
+@media (max-width: 560px) {
+  .install-recommendation {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .install-recommendation-actions {
+    align-self: stretch;
+    justify-content: flex-end;
+  }
+
+  .official-account-card {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .official-account-card .follow-control {
+    margin-left: auto;
+  }
 }
 
 .pwa-ios-note {

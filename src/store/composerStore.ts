@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 import type { Event } from 'nostr-tools/pure'
 
 export type ComposerIntent =
@@ -14,10 +15,18 @@ interface ComposerState {
   setDraft: (draft: string) => void
 }
 
-export const useComposerStore = create<ComposerState>((set) => ({
-  intent: null,
-  draft: '',
-  openComposer: (intent) => set({ intent, draft: '' }),
-  closeComposer: () => set({ intent: null, draft: '' }),
-  setDraft: (draft) => set({ draft }),
-}))
+export const useComposerStore = create<ComposerState>()(
+  persist(
+    (set) => ({
+      intent: null,
+      draft: '',
+      openComposer: (intent) => set({ intent }),
+      closeComposer: () => set({ intent: null, draft: '' }),
+      setDraft: (draft) => set({ draft }),
+    }),
+    {
+      name: 'cuak-composer-draft',
+      partialize: (state) => ({ draft: state.draft }),
+    },
+  ),
+)

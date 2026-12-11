@@ -114,11 +114,13 @@ export function PostComposer({
   modal = false,
   onClose,
   onRequireAuth,
+  onFocusChange,
 }: {
   intent: ComposerIntent
   modal?: boolean
   onClose?: () => void
   onRequireAuth: () => void
+  onFocusChange?: (focused: boolean) => void
 }) {
   const queryClient = useQueryClient()
   const session = useAuthStore((state) => state.session)
@@ -425,6 +427,8 @@ export function PostComposer({
             onClick={() => {
               if (!session) onRequireAuth()
             }}
+            onFocus={() => onFocusChange?.(true)}
+            onBlur={() => onFocusChange?.(false)}
             onKeyDown={handleKeyDown}
             placeholder={intent.kind === 'reply' ? 'Escribe tu respuesta' : '¿Qué está pasando?'}
             readOnly={!session}

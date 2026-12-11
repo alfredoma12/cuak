@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
 import { useContacts, useFollowAccount } from '../hooks/useContacts'
-import { useAuthStore } from '../store/authStore'
+import { useAuthStore, type AuthSession } from '../store/authStore'
 
 export function FollowButton({
   pubkey,
   onRequireAuth,
+  sessionOverride,
 }: {
   pubkey: string
   onRequireAuth: () => void
+  sessionOverride?: AuthSession
 }) {
-  const session = useAuthStore((state) => state.session)
+  const activeSession = useAuthStore((state) => state.session)
+  const session = sessionOverride ?? activeSession
   const contacts = useContacts(session?.pubkey)
-  const { setFollowing } = useFollowAccount()
+  const { setFollowing } = useFollowAccount(sessionOverride)
   const [override, setOverride] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

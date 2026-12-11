@@ -21,6 +21,8 @@ import { useAuthStore } from '../store/authStore'
 import { useMentionStore } from '../store/mentionStore'
 import { useContacts } from '../hooks/useContacts'
 import { useHomeFeedStore } from '../store/homeFeedStore'
+import { useComposerStore } from '../store/composerStore'
+import { PwaInstallRecommendation } from '../components/PwaInstall'
 import { CountryFeedPanel } from '../components/CountryFeedPanel'
 import { COUNTRY_HASHTAGS } from '../lib/nostr/countryTags'
 import { useCountryPreferenceStore } from '../store/countryPreferenceStore'
@@ -40,6 +42,9 @@ function SkeletonPost() {
 }
 
 export function Home() {
+  const [composerFocused, setComposerFocused] = useState(false)
+  const composerIntent = useComposerStore((state) => state.intent)
+  const composerDraft = useComposerStore((state) => state.draft)
   const queryClient = useQueryClient()
   const relays = useRelayStore((state) => state.readRelays)
   const setMentionCandidates = useMentionStore((state) => state.setCandidates)
@@ -298,6 +303,9 @@ export function Home() {
 
   return (
     <>
+      {composerIntent === null && !composerFocused && !composerDraft.trim() && (
+        <PwaInstallRecommendation />
+      )}
       <header className="feed-header">
         <div className="feed-title-row">
           <div>
@@ -397,7 +405,11 @@ export function Home() {
           {feed.liveError}
         </p>
       )}
-      <PostComposer intent={{ kind: 'note' }} onRequireAuth={requireAuth} />
+      <PostComposer
+        intent={{ kind: 'note' }}
+        onFocusChange={setComposerFocused}
+        onRequireAuth={requireAuth}
+      />
 
       {showStandardFeed && feed.isPending && (
         <div aria-label="Cargando publicaciones" className="post-list">

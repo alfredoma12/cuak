@@ -5,6 +5,8 @@ export interface EncryptedVault {
   salt: string
   iv: string
   ciphertext: string
+  pubkey?: string
+  displayName?: string
 }
 
 export interface VaultPayload {
@@ -87,6 +89,8 @@ export async function encryptVaultPayload(
     salt: toBase64(salt),
     iv: toBase64(iv),
     ciphertext: toBase64(new Uint8Array(ciphertext)),
+    pubkey: payload.pubkey,
+    displayName: payload.displayName,
   }
 }
 
@@ -158,7 +162,13 @@ export function readEncryptedVault(): EncryptedVault | null {
     typeof candidate.iv !== 'string' ||
     !('ciphertext' in candidate) ||
     typeof candidate.ciphertext !== 'string' ||
-    Object.keys(candidate).length !== 3
+    ('pubkey' in candidate &&
+      (typeof candidate.pubkey !== 'string' ||
+        !/^[0-9a-f]{64}$/i.test(candidate.pubkey))) ||
+    ('displayName' in candidate && typeof candidate.displayName !== 'string') ||
+    Object.keys(candidate).some(
+      (key) => !['salt', 'iv', 'ciphertext', 'pubkey', 'displayName'].includes(key),
+    )
   ) {
     throw new Error('El respaldo cifrado guardado tiene un formato no válido.')
   }

@@ -20,6 +20,15 @@ import { Link } from 'react-router-dom'
 import { COUNTRY_HASHTAGS } from '../lib/nostr/countryTags'
 import { useCountryPreferenceStore } from '../store/countryPreferenceStore'
 import { FeedbackLink } from '../components/FeedbackLink'
+import {
+  deleteRememberedPrivateKey,
+  saveRememberedPrivateKey,
+} from '../lib/auth/sessionPersistence'
+import {
+  useSessionPreferenceStore,
+  type InactivityTimeout,
+} from '../store/sessionPreferenceStore'
+import { InstallAppButton } from '../components/PwaInstall'
 
 const stateLabels: Record<RelayConnectionState, string> = {
   connected: 'Conectado',
@@ -55,6 +64,18 @@ export function Settings() {
   const setTrendLanguage = usePrivacyPreferenceStore((state) => state.setTrendLanguage)
   const myCountry = useCountryPreferenceStore((state) => state.myCountry)
   const setMyCountry = useCountryPreferenceStore((state) => state.setMyCountry)
+  const keepSessionOnDevice = useSessionPreferenceStore(
+    (state) => state.keepSessionOnDevice,
+  )
+  const setKeepSessionOnDevice = useSessionPreferenceStore(
+    (state) => state.setKeepSessionOnDevice,
+  )
+  const inactivityTimeout = useSessionPreferenceStore(
+    (state) => state.inactivityTimeout,
+  )
+  const setInactivityTimeout = useSessionPreferenceStore(
+    (state) => state.setInactivityTimeout,
+  )
   const mediaServers = useMediaServerStore((state) => state.servers)
   const addMediaServer = useMediaServerStore((state) => state.addServer)
   const removeMediaServer = useMediaServerStore((state) => state.removeServer)
@@ -65,6 +86,44 @@ export function Settings() {
   const [mediaProtocol, setMediaProtocol] = useState<MediaServerProtocol>('blossom')
   const [mediaServerInput, setMediaServerInput] = useState('')
   const [mediaServerError, setMediaServerError] = useState('')
+  const [sessionPreferenceError, setSessionPreferenceError] = useState('')
+  const [sessionPreferenceNotice, setSessionPreferenceNotice] = useState('')
+
+  async function updateRememberedSession(enabled: boolean) {
+    setSessionPreferenceError('')
+    setSessionPreferenceNotice('')
+    try {
+      if (enabled) {
+        if (!session?.privateKey) {
+          throw new Error('Esta opción está disponible cuando la clave se guarda en Cuak.')
+        }
+        await saveRememberedPrivateKey(session.pubkey, session.privateKey)
+      } else {
+        await deleteRememberedPrivateKey()
+      }
+      setKeepSessionOnDevice(enabled)
+    } catch (reason) {
+      let cleanupMessage = ''
+      if (enabled) {
+        try {
+          await deleteRememberedPrivateKey()
+        } catch (cleanupError) {
+          cleanupMessage = cleanupError instanceof Error
+            ? ` No se pudo borrar el acceso parcial: ${cleanupError.message}`
+            : ' No se pudo borrar el acceso parcial.'
+        }
+      }
+      setSessionPreferenceError(
+        `${reason instanceof Error ? reason.message : 'No se pudo actualizar esta opción.'}${cleanupMessage}`,
+      )
+      return
+    }
+    setSessionPreferenceNotice(
+      enabled
+        ? 'Cualquiera con acceso a este dispositivo podrá usar tu cuenta.'
+        : 'Se quitó el acceso guardado en este dispositivo.',
+    )
+  }
 
   useEffect(() => {
     if (verifyNip05Automatically) return
@@ -178,6 +237,48 @@ export function Settings() {
       <header className="settings-header">
         <h1 id="settings-title">Ajustes</h1>
       </header>
+      <div className="settings-section">
+        <h2>Sesión y seguridad</h2>
+        <p>El bloqueo por inactividad no elimina la cuenta ni su copia cifrada.</p>
+        <label className="settings-toggle">
+          <input
+            checked={keepSessionOnDevice && Boolean(session?.privateKey)}
+            disabled={!session?.privateKey}
+            onChange={(event) =>
+              void updateRememberedSession(event.currentTarget.checked)
+            }
+            type="checkbox"
+          />
+          <span>Mantener sesión iniciada en este dispositivo</span>
+        </label>
+        <p className="settings-footnote">
+          Disponible para cuentas con clave guardada en Cuak. Si se activa, cualquiera
+          con acceso a este dispositivo podrá usar tu cuenta.
+        </p>
+        <label className="settings-field" htmlFor="inactivity-timeout">
+          <span>Bloquear por inactividad</span>
+          <select
+            id="inactivity-timeout"
+            onChange={(event) => {
+              const value = event.currentTarget.value
+              const timeout: InactivityTimeout | null =
+                value === '15' ? 15 : value === '60' ? 60 : value === '0' ? 0 : null
+              if (timeout !== null) setInactivityTimeout(timeout)
+            }}
+            value={inactivityTimeout}
+          >
+            <option value={15}>15 minutos</option>
+            <option value={60}>1 hora</option>
+            <option value={0}>Nunca</option>
+          </select>
+        </label>
+        {sessionPreferenceError && (
+          <p className="settings-message is-error" role="alert">{sessionPreferenceError}</p>
+        )}
+        {sessionPreferenceNotice && (
+          <p className="settings-message" role="status">{sessionPreferenceNotice}</p>
+        )}
+      </div>
       <div className="settings-section">
         <h2>Servidores de conexión</h2>
         <p>
@@ -440,6 +541,11 @@ export function Settings() {
         <h2>Comentarios</h2>
         <p>Cuéntanos qué funciona bien y qué podemos mejorar.</p>
         <FeedbackLink className="button-secondary" />
+      </div>
+      <div className="settings-section">
+        <h2>Instalar Cuak</h2>
+        <p>Abre Cuak como una aplicación en este dispositivo.</p>
+        <InstallAppButton />
       </div>
       <ModerationSettings />
     </section>

@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { EventTemplate, VerifiedEvent } from 'nostr-tools/pure'
 import { signEvent, sendSignedEvent } from '../lib/nostr/publish'
-import { useAuthStore } from '../store/authStore'
+import { useAuthStore, type AuthSession } from '../store/authStore'
 import { useRelayStore } from '../store/relayStore'
 import { fetchRelayList, normalizePublicRelayUrl } from '../lib/nostr/nip65'
 
@@ -37,8 +37,9 @@ function acquirePublicationLock(): () => void {
   }
 }
 
-export function useNostrPublish() {
-  const session = useAuthStore((state) => state.session)
+export function useNostrPublish(sessionOverride?: AuthSession) {
+  const activeSession = useAuthStore((state) => state.session)
+  const session = sessionOverride ?? activeSession
   const readRelays = useRelayStore((state) => state.readRelays)
   const writeRelays = useRelayStore((state) => state.writeRelays)
   const queryClient = useQueryClient()

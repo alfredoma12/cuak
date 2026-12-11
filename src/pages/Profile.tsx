@@ -25,6 +25,7 @@ import { useRelayStore } from '../store/relayStore'
 import { useImageUploads } from '../hooks/useImageUploads'
 import type { ImagePurpose } from '../lib/media/types'
 import { useModerationFilter, useModeratedAuthor } from '../hooks/useModeration'
+import { getOfficialPubkey } from '../config/official'
 
 const profileTabs: { id: ProfileFeedTab; label: string }[] = [
   { id: 'posts', label: 'Publicaciones' },
@@ -655,6 +656,7 @@ export function ProfilePage() {
   }
 
   const displayName = metadataText(profile, 'display_name', 'name') || shortPublicId(pubkey)
+  const isOfficialAccount = getOfficialPubkey() === pubkey
   const handle = metadataText(profile, 'name')
   const bio = metadataText(profile, 'about')
   const website = httpsUrl(metadataText(profile, 'website'))
@@ -683,6 +685,7 @@ export function ProfilePage() {
       </div>
       <div className="profile-details">
         <h2>{displayName}</h2>
+        {isOfficialAccount && <span className="official-account-badge">Cuenta oficial</span>}
         {handle && <p className="profile-handle">@{handle.replace(/^@/, '')}</p>}
         <p className="profile-pubkey">ID público · {shortPublicId(pubkey)}</p>
         {nip05Verified && <p className="profile-nip05"><BadgeCheck aria-label="Nombre verificado" size={16} />{nip05}</p>}

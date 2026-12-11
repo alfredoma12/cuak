@@ -35,6 +35,7 @@ import {
 import { COUNTRY_HASHTAGS } from '../lib/nostr/countryTags'
 import { useCountryPreferenceStore } from '../store/countryPreferenceStore'
 import { useHomeFeedStore } from '../store/homeFeedStore'
+import { OfficialAccountCard } from '../components/OfficialAccountCard'
 
 function SkeletonPost() {
   return (
@@ -159,6 +160,7 @@ export function Explore() {
           Punto de encuentro: #cuak
         </Link>
       </header>
+      {!rawQuery && <OfficialAccountCard />}
 
       {searchError && <p className="search-page-error" role="alert">{searchError}</p>}
 

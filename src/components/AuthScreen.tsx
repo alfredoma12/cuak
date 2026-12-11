@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import {
   ArrowLeft,
   Check,
@@ -11,6 +11,7 @@ import {
   UnlockKeyhole,
 } from 'lucide-react'
 import { BunkerSigner, createNostrConnectURI, parseBunkerInput } from 'nostr-tools/nip46'
+import type { BunkerPointer } from 'nostr-tools/nip46'
 import { npubEncode, nsecEncode, decode } from 'nostr-tools/nip19'
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import type { WindowNostr } from 'nostr-tools/nip07'
@@ -23,7 +24,39 @@ import {
   saveEncryptedVault,
   type EncryptedVault,
 } from '../lib/auth/vault'
+import {
+  clearAuthSessionHint,
+  type AuthSessionHint,
+  readAuthSessionHint,
+  deleteRememberedPrivateKey,
+  saveRememberedPrivateKey,
+  restoreRememberedPrivateKey,
+  restoreRemoteSession,
+  saveAuthSessionHint,
+  saveRemoteSession,
+} from '../lib/auth/sessionPersistence'
 import { useAuthStore, type AuthSession } from '../store/authStore'
+import { useSessionPreferenceStore } from '../store/sessionPreferenceStore'
+import { OfficialAccountCard } from './OfficialAccountCard'
+import { PwaInstallRecommendation } from './PwaInstall'
+import { shouldEnableNeonGlyphs } from './NeonGlyphs/neonGlyphsSupport'
+
+const NeonGlyphs = lazy(() => import('./NeonGlyphs/NeonGlyphs'))
+
+const AUTH_NEON_COLORS = ['#a6f3fa', '#ea6fe0', '#6fd6f7', '#d351b6', '#5aaef0']
+// Alternative palette: ['#1D9BF0', '#6EC6FF', '#90E0EF', '#48CAE4', '#CAF0F8']
+
+function probeWebGL2(): boolean {
+  try {
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: true })
+    if (!context) return false
+    context.getExtension('WEBGL_lose_context')?.loseContext()
+    return true
+  } catch {
+    return false
+  }
+}
 
 declare global {
   interface Window {
@@ -53,11 +86,16 @@ function readableError(error: unknown): string {
 export function AuthScreen({
   onExplore,
   message = '',
+  requireUnlock = false,
 }: {
   onExplore: () => void
   message?: string
+  requireUnlock?: boolean
 }) {
   const setSession = useAuthStore((state) => state.setSession)
+  const keepSessionOnDevice = useSessionPreferenceStore(
+    (state) => state.keepSessionOnDevice,
+  )
   const [view, setView] = useState<AuthView>('entry')
   const [vault, setVault] = useState<EncryptedVault | null>(() => {
     try {
@@ -88,12 +126,187 @@ export function AuthScreen({
   const [abortConnection, setAbortConnection] = useState<AbortController | null>(
     null,
   )
+  const [neonGlyphsSupported, setNeonGlyphsSupported] = useState(false)
+  const [documentHidden, setDocumentHidden] = useState(false)
+  const [restoringSession, setRestoringSession] = useState(false)
+  const [restoreRequested, setRestoreRequested] = useState(false)
+  const [sessionHint, setSessionHint] = useState(() => {
+    try {
+      return readAuthSessionHint()
+    } catch {
+      return null
+    }
+  })
 
   const hasNip07 = typeof window !== 'undefined' && Boolean(window.nostr)
 
   useEffect(() => {
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const updateSupport = () => {
+      const hardwareConcurrency = navigator.hardwareConcurrency
+      const reducedMotion = motionPreference.matches
+      if (reducedMotion || (hardwareConcurrency !== undefined && hardwareConcurrency <= 2)) {
+        setNeonGlyphsSupported(false)
+        return
+      }
+      setNeonGlyphsSupported(shouldEnableNeonGlyphs({
+        reducedMotion,
+        hardwareConcurrency,
+        webgl2Available: probeWebGL2(),
+      }))
+    }
+    updateSupport()
+    motionPreference.addEventListener?.('change', updateSupport)
+    return () => motionPreference.removeEventListener?.('change', updateSupport)
+  }, [])
+
+  useEffect(() => {
+    const updateVisibility = () => setDocumentHidden(document.hidden)
+    updateVisibility()
+    document.addEventListener('visibilitychange', updateVisibility)
+    return () => document.removeEventListener('visibilitychange', updateVisibility)
+  }, [])
+
+  useEffect(() => {
     if (message) setNotice(message)
   }, [message])
+
+  useEffect(() => {
+    if (
+      view !== 'entry' ||
+      (requireUnlock &&
+        (!restoreRequested || sessionHint?.method === 'local'))
+    ) return
+    let cancelled = false
+    let savedHint: AuthSessionHint | null
+    try {
+      savedHint = sessionHint ?? readAuthSessionHint()
+    } catch (reason) {
+      showError(reason)
+      return
+    }
+    if (!savedHint) return
+
+    async function restoreSession(hint: AuthSessionHint) {
+      setRestoringSession(true)
+      try {
+        if (hint.method === 'local') {
+          if (!vault) throw new Error('No se encontró la copia cifrada de esta cuenta.')
+          if (!keepSessionOnDevice || !vault.pubkey) return
+          const privateKey = await restoreRememberedPrivateKey(vault.pubkey)
+          if (!privateKey || cancelled) {
+            privateKey?.fill(0)
+            return
+          }
+          const pubkey = getPublicKey(privateKey)
+          if (pubkey !== vault.pubkey) {
+            privateKey.fill(0)
+            throw new Error('La clave guardada no coincide con esta cuenta.')
+          }
+          setSession({
+            pubkey,
+            npub: npubEncode(pubkey),
+            displayName: vault.displayName ?? hint.displayName,
+            method: 'local',
+            privateKey,
+            backupConfirmed: true,
+          })
+          return
+        }
+
+        if (hint.method === 'nip07') {
+          if (!window.nostr) {
+            throw new Error('No se encontró la extensión de firma para restablecer la cuenta.')
+          }
+          const pubkey = await window.nostr.getPublicKey()
+          if (cancelled) return
+          if (pubkey.toLowerCase() !== hint.pubkey) {
+            throw new Error('La extensión está conectada a una cuenta distinta.')
+          }
+          const normalizedPubkey = pubkey.toLowerCase()
+          setSession({
+            pubkey: normalizedPubkey,
+            npub: npubEncode(normalizedPubkey),
+            displayName: hint.displayName,
+            method: 'nip07',
+            privateKey: null,
+            backupConfirmed: true,
+          })
+          return
+        }
+
+        const saved = await restoreRemoteSession()
+        if (!saved) throw new Error('No se encontró la conexión guardada. Vuelve a conectarla.')
+        const clientKey = Uint8Array.from(saved.clientKey)
+        const pool = new SimplePool()
+        let signer: BunkerSigner | null = null
+        try {
+          if (saved.bunkerPointer) {
+            signer = BunkerSigner.fromBunker(clientKey, saved.bunkerPointer, {
+              pool,
+              timeout: 60_000,
+            })
+            await signer.connect({ name: 'Cuak', url: window.location.origin })
+          } else {
+            signer = await BunkerSigner.fromURI(
+              clientKey,
+              saved.uri,
+              { pool, timeout: 60_000 },
+              60_000,
+            )
+          }
+          const pubkey = await signer.getPublicKey()
+          if (cancelled) {
+            clientKey.fill(0)
+            await signer.close()
+            pool.close(saved.relays)
+            return
+          }
+          if (pubkey.toLowerCase() !== hint.pubkey || pubkey.toLowerCase() !== saved.pubkey.toLowerCase()) {
+            throw new Error('La conexión guardada pertenece a otra cuenta.')
+          }
+          const normalizedPubkey = pubkey.toLowerCase()
+          setSession({
+            pubkey: normalizedPubkey,
+            npub: npubEncode(normalizedPubkey),
+            displayName: hint.displayName,
+            method: 'nip46',
+            privateKey: null,
+            backupConfirmed: true,
+            bunkerSigner: signer,
+            bunkerPool: pool,
+            bunkerClientKey: clientKey,
+            bunkerRelays: saved.relays,
+          })
+        } catch (reason) {
+          clientKey.fill(0)
+          await signer?.close()
+          pool.close(saved.relays)
+          throw reason
+        }
+      } catch (reason) {
+        if (!cancelled) showError(reason)
+      } finally {
+        if (!cancelled) {
+          setRestoringSession(false)
+          setRestoreRequested(false)
+        }
+      }
+    }
+
+    void restoreSession(savedHint)
+    return () => {
+      cancelled = true
+    }
+  }, [
+    keepSessionOnDevice,
+    requireUnlock,
+    restoreRequested,
+    sessionHint,
+    setSession,
+    vault,
+    view,
+  ])
 
   useEffect(() => {
     if (!backupDraft) return
@@ -133,7 +346,7 @@ export function AuthScreen({
     setView(nextView)
   }
 
-  function removeSavedVault() {
+  async function removeSavedVault() {
     const confirmed = window.confirm(
       'Esto elimina solo la copia cifrada de este navegador, no tu Cuenta de Cuak. Si no tienes otra copia de la clave, podrías perder el acceso para siempre. ¿Quieres continuar?',
     )
@@ -141,13 +354,31 @@ export function AuthScreen({
 
     try {
       removeEncryptedVault()
+      await deleteRememberedPrivateKey()
+      clearAuthSessionHint()
+      useSessionPreferenceStore.getState().setKeepSessionOnDevice(false)
       setVault(null)
+      setSessionHint(null)
       setVaultError('')
       setNotice('Se eliminó la copia cifrada de este navegador.')
       setError('')
     } catch (reason) {
       showError(reason)
     }
+  }
+
+  function activateSession(session: AuthSession) {
+    try {
+      saveAuthSessionHint({
+        method: session.method,
+        pubkey: session.pubkey.toLowerCase(),
+        displayName: session.displayName,
+      })
+      setSessionHint(readAuthSessionHint())
+    } catch (reason) {
+      setNotice(`No se pudo recordar esta cuenta en el dispositivo: ${readableError(reason)}`)
+    }
+    setSession(session)
   }
 
   async function createAccount(event: FormEvent<HTMLFormElement>) {
@@ -238,7 +469,14 @@ export function AuthScreen({
         return
       }
 
-      setSession({
+      if (keepSessionOnDevice) {
+        try {
+          await saveRememberedPrivateKey(pubkey, privateKey)
+        } catch (reason) {
+          setNotice(`No se pudo habilitar el acceso en este dispositivo: ${readableError(reason)}`)
+        }
+      }
+      activateSession({
         pubkey,
         npub: npubEncode(pubkey),
         displayName: payload.displayName,
@@ -270,10 +508,11 @@ export function AuthScreen({
       if (!/^[0-9a-f]{64}$/i.test(pubkey)) {
         throw new Error('La extensión devolvió una clave pública no válida.')
       }
-      setSession({
-        pubkey,
-        npub: npubEncode(pubkey),
-        displayName: `@${shortPublicKey(pubkey)}`,
+      const normalizedPubkey = pubkey.toLowerCase()
+      activateSession({
+        pubkey: normalizedPubkey,
+        npub: npubEncode(normalizedPubkey),
+        displayName: `@${shortPublicKey(normalizedPubkey)}`,
         method: 'nip07',
         privateKey: null,
         backupConfirmed: true,
@@ -285,19 +524,22 @@ export function AuthScreen({
     }
   }
 
-  function completeRemoteSession(
+  async function completeRemoteSession(
     pubkey: string,
     signer: BunkerSigner,
     pool: SimplePool,
     clientKey: Uint8Array,
     relays: string[],
+    uri: string,
+    bunkerPointer?: BunkerPointer,
   ) {
     if (!/^[0-9a-f]{64}$/i.test(pubkey)) {
       throw new Error('El firmante devolvió una clave pública no válida.')
     }
-    const npub = npubEncode(pubkey)
+    const normalizedPubkey = pubkey.toLowerCase()
+    const npub = npubEncode(normalizedPubkey)
     const session: AuthSession = {
-      pubkey,
+      pubkey: normalizedPubkey,
       npub,
       displayName: `@${shortPublicKey(pubkey)}`,
       method: 'nip46',
@@ -308,7 +550,18 @@ export function AuthScreen({
       bunkerClientKey: clientKey,
       bunkerRelays: relays,
     }
-    setSession(session)
+    try {
+      await saveRemoteSession({
+        uri,
+        pubkey: normalizedPubkey,
+        relays,
+        clientKey: Array.from(clientKey),
+        bunkerPointer,
+      })
+    } catch (reason) {
+      setNotice(`La conexión funcionará, pero no se pudo guardar para la próxima visita: ${readableError(reason)}`)
+    }
+    activateSession(session)
   }
 
   async function connectBunker(event: FormEvent<HTMLFormElement>) {
@@ -333,7 +586,15 @@ export function AuthScreen({
       })
       await signer.connect({ name: 'Cuak', url: window.location.origin })
       const pubkey = await signer.getPublicKey()
-      completeRemoteSession(pubkey, signer, pool, clientKey, relays)
+      await completeRemoteSession(
+        pubkey,
+        signer,
+        pool,
+        clientKey,
+        relays,
+        input,
+        pointer,
+      )
     } catch (reason) {
       clientKey.fill(0)
       await signer?.close()
@@ -375,7 +636,7 @@ export function AuthScreen({
         controller.signal,
       )
       const pubkey = await signer.getPublicKey()
-      completeRemoteSession(pubkey, signer, pool, clientKey, relayHints)
+      await completeRemoteSession(pubkey, signer, pool, clientKey, relayHints, uri)
     } catch (reason) {
       clientKey.fill(0)
       await signer?.close()
@@ -456,7 +717,7 @@ export function AuthScreen({
         setWelcomeStep(3)
         setView('welcome')
       } else {
-        setSession({
+        activateSession({
           pubkey,
           npub: npubEncode(pubkey),
           displayName: backupDraft.displayName,
@@ -532,10 +793,22 @@ export function AuthScreen({
 
   const backupKey = backupDraft ? nsecEncode(backupDraft.privateKey) : ''
 
+  const onboardingSession: AuthSession | undefined =
+    backupDraft && isNewAccountFlow && welcomeStep === 3
+      ? {
+          pubkey: getPublicKey(backupDraft.privateKey),
+          npub: npubEncode(getPublicKey(backupDraft.privateKey)),
+          displayName: backupDraft.displayName,
+          method: 'local',
+          privateKey: backupDraft.privateKey,
+          backupConfirmed: true,
+        }
+      : undefined
+
   function finishWelcome(destination?: string) {
     if (!backupDraft || !isNewAccountFlow || welcomeStep !== 3) return
     const pubkey = getPublicKey(backupDraft.privateKey)
-    setSession({
+    activateSession({
       pubkey,
       npub: npubEncode(pubkey),
       displayName: backupDraft.displayName,
@@ -550,6 +823,42 @@ export function AuthScreen({
 
   return (
     <main className="auth-screen">
+      {view === 'entry' && neonGlyphsSupported && (
+        <div aria-hidden="true" className="auth-neon-background">
+          <Suspense fallback={<div className="auth-neon-loading" />}>
+            <NeonGlyphs
+              aberration={0.5}
+              brightness={0.7}
+              burstOnClick={false}
+              characters="CUAK0123456789#$%&*+=<>?!"
+              cellSize={16}
+              colors={AUTH_NEON_COLORS}
+              depth={12}
+              dpr={1}
+              density={0.1}
+              fade={0.75}
+              flicker={0.5}
+              fontFamily="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+              glow={0.75}
+              intro
+              lightMode={false}
+              mouseInteraction
+              opacity={0.55}
+              paused={documentHidden || Boolean(vault)}
+              perspective={60}
+              rotation={0}
+              scramble={0.5}
+              speed={0.15}
+              sway={0.5}
+              tilt={25}
+              trails={0.25}
+              turn={0}
+              variation={0}
+            />
+          </Suspense>
+          <div className="auth-neon-scrim" />
+        </div>
+      )}
       <header className="auth-header">
         <a aria-label="Cuak" className="brand auth-brand" href="#/">
           <img
@@ -578,9 +887,11 @@ export function AuthScreen({
                   <div className="auth-panel-icon">
                     <UnlockKeyhole aria-hidden="true" size={20} />
                   </div>
-                  <h2>Desbloquear cuenta</h2>
+                  <h2>
+                    Desbloquear {vault.displayName || sessionHint?.displayName || 'cuenta guardada'}
+                  </h2>
                   <p className="auth-muted">
-                    Hay una cuenta cifrada guardada en este navegador.
+                    Escribe tu contraseña para volver a entrar.
                   </p>
                   <label className="field-label" htmlFor="unlock-password">
                     Contraseña
@@ -597,19 +908,66 @@ export function AuthScreen({
                   </button>
                   <button
                     className="auth-button auth-quiet"
-                    onClick={removeSavedVault}
+                    onClick={() => void removeSavedVault()}
                     type="button"
                   >
                     Eliminar copia cifrada de este dispositivo
                   </button>
                 </form>
               )}
+              {requireUnlock && !vault && sessionHint && (
+                <div className="auth-unlock">
+                  <div className="auth-panel-icon">
+                    <UnlockKeyhole aria-hidden="true" size={20} />
+                  </div>
+                  <h2>Cuenta de {sessionHint.displayName}</h2>
+                  <p className="auth-muted">Tu sesión está bloqueada.</p>
+                  {sessionHint.method === 'nip07' || sessionHint.method === 'nip46' ? (
+                    <button
+                      className="auth-button auth-primary"
+                      disabled={restoringSession}
+                      onClick={() => setRestoreRequested(true)}
+                      type="button"
+                    >
+                      {restoringSession ? 'Conectando…' : 'Desbloquear cuenta'}
+                    </button>
+                  ) : (
+                    <p className="auth-muted">Para continuar, desbloquea la copia cifrada de tu cuenta.</p>
+                  )}
+                </div>
+              )}
+              {restoringSession && !requireUnlock && (
+                <p className="auth-muted" role="status">Restableciendo tu sesión…</p>
+              )}
+              {sessionHint && !vault && !requireUnlock && error && (
+                <div className="auth-entry-options">
+                  <button
+                    className="auth-button auth-primary"
+                    disabled={restoringSession}
+                    onClick={() => {
+                      setError('')
+                      setRestoreRequested(true)
+                    }}
+                    type="button"
+                  >
+                    {restoringSession ? 'Conectando…' : 'Reintentar conexión guardada'}
+                  </button>
+                  <button
+                    className="auth-button auth-quiet"
+                    onClick={() => openView('existing')}
+                    type="button"
+                  >
+                    Usar otra cuenta
+                  </button>
+                </div>
+              )}
               {vaultError && (
                 <p className="auth-alert" role="alert">
                   {vaultError} Puedes seguir explorando o elegir otra forma de entrar.
                 </p>
               )}
-              <div className="auth-entry-options">
+              {!vault && !sessionHint && (
+                <div className="auth-entry-options">
                 <h2>¿Cómo quieres entrar?</h2>
                 <button
                   className="auth-button auth-primary"
@@ -631,7 +989,11 @@ export function AuthScreen({
                 <p className="auth-footnote">
                   Puedes explorar sin crear una cuenta. Tu ID público identifica tu cuenta.
                 </p>
-              </div>
+                </div>
+              )}
+              {!vault && !sessionHint && !requireUnlock && (
+                <PwaInstallRecommendation />
+              )}
             </>
           )}
 
@@ -999,6 +1361,9 @@ export function AuthScreen({
                   >
                     Explorar #cuak
                   </button>
+                  {onboardingSession && (
+                    <OfficialAccountCard sessionOverride={onboardingSession} />
+                  )}
                   <button
                     className="auth-button auth-primary"
                     onClick={() => finishWelcome()}

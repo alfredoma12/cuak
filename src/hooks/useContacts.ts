@@ -7,7 +7,7 @@ import {
   type ContactList,
 } from '../lib/nostr/contacts'
 import { useNostrPublish, AuthenticationRequiredError } from './useNostrPublish'
-import { useAuthStore } from '../store/authStore'
+import { useAuthStore, type AuthSession } from '../store/authStore'
 import { useContactStore } from '../store/contactStore'
 import { useRelayStore } from '../store/relayStore'
 
@@ -50,12 +50,13 @@ export function useContacts(pubkey: string | undefined) {
   return query
 }
 
-export function useFollowAccount() {
-  const session = useAuthStore((state) => state.session)
+export function useFollowAccount(sessionOverride?: AuthSession) {
+  const activeSession = useAuthStore((state) => state.session)
+  const session = sessionOverride ?? activeSession
   const relays = useRelayStore((state) => state.readRelays)
   const setList = useContactStore((state) => state.setList)
   const queryClient = useQueryClient()
-  const { publish } = useNostrPublish()
+  const { publish } = useNostrPublish(sessionOverride)
 
   const setFollowing = useCallback(
     async (targetPubkey: string, follow: boolean) => {

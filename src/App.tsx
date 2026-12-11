@@ -26,6 +26,12 @@ import { useMuteListSync } from './hooks/useMuteListSync'
 import { useQueryClient } from '@tanstack/react-query'
 import { PwaStatus } from './components/PwaStatus'
 import { FeedbackLink } from './components/FeedbackLink'
+import {
+  clearSavedSessionKeys,
+  clearAuthSessionHint,
+} from './lib/auth/sessionPersistence'
+import { useSessionPreferenceStore } from './store/sessionPreferenceStore'
+import { PwaInstallCoordinator } from './components/PwaInstall'
 
 const pageTitles: Record<string, string> = {
   '/explorar': 'Explorar',
@@ -49,6 +55,13 @@ function AppLayout() {
   const queryClient = useQueryClient()
   const [authMessage, setAuthMessage] = useState('')
   const [sessionError, setSessionError] = useState('')
+  const [requireUnlock, setRequireUnlock] = useState(false)
+  const inactivityTimeout = useSessionPreferenceStore(
+    (state) => state.inactivityTimeout,
+  )
+  const setKeepSessionOnDevice = useSessionPreferenceStore(
+    (state) => state.setKeepSessionOnDevice,
+  )
 
   useEffect(() => {
     clearUserRelayList()
@@ -61,7 +74,7 @@ function AppLayout() {
   }, [relayListQuery.data, session, setUserRelayList])
 
   const lockSession = useCallback(
-    async (message = '') => {
+    async (message = '', explicitLogout = false) => {
       const currentSession = useAuthStore.getState().session
       try {
         await disposeAuthSession(currentSession)
@@ -74,31 +87,51 @@ function AppLayout() {
       } finally {
         clearSession()
         queryClient.clear()
-        localStorage.removeItem('cuak-notifications')
-        localStorage.removeItem('cuak-contact-lists')
-        if ('caches' in window) {
-          void caches.keys().then((names) =>
-            Promise.all(
-              names
-                .filter((name) => name.includes('cuak-data') || name.includes('runtime'))
-                .map((name) => caches.delete(name)),
-            ),
-          )
+        if (explicitLogout) {
+          clearAuthSessionHint()
+          localStorage.removeItem('cuak-notifications')
+          localStorage.removeItem('cuak-contact-lists')
+          setKeepSessionOnDevice(false)
+          try {
+            await clearSavedSessionKeys()
+          } catch (error) {
+            setSessionError(
+              error instanceof Error
+                ? `La sesión se cerró, pero no se pudo borrar el acceso guardado: ${error.message}`
+                : 'La sesión se cerró, pero no se pudo borrar el acceso guardado.',
+            )
+          }
+          if ('caches' in window) {
+            void caches.keys().then((names) =>
+              Promise.all(
+                names
+                  .filter((name) => name.includes('cuak-data') || name.includes('runtime'))
+                  .map((name) => caches.delete(name)),
+              ),
+            ).catch((error: unknown) => {
+              setSessionError(
+                error instanceof Error
+                  ? `La sesión se cerró, pero no se pudieron limpiar las cachés: ${error.message}`
+                  : 'La sesión se cerró, pero no se pudieron limpiar las cachés.',
+              )
+            })
+          }
         }
         setAuthMessage(message)
+        setRequireUnlock(true)
       }
     },
-    [clearSession, queryClient],
+    [clearSession, queryClient, setKeepSessionOnDevice],
   )
 
   useEffect(() => {
-    if (!session) return
+    if (!session || inactivityTimeout === 0) return
     let timeout = 0
     const resetInactivityTimer = () => {
       window.clearTimeout(timeout)
       timeout = window.setTimeout(() => {
         void lockSession('Sesión bloqueada por inactividad. Desbloquea tu cuenta para continuar.')
-      }, 15 * 60 * 1000)
+      }, inactivityTimeout * 60 * 1000)
     }
 
     const activityEvents = ['pointerdown', 'keydown', 'touchstart']
@@ -113,12 +146,17 @@ function AppLayout() {
         window.removeEventListener(eventName, resetInactivityTimer),
       )
     }
-  }, [session, lockSession])
+  }, [inactivityTimeout, session, lockSession])
+
+  useEffect(() => {
+    if (session) setRequireUnlock(false)
+  }, [session])
 
   if (!session && !readOnly && pathname !== '/reglas' && pathname !== '/privacidad') {
     return (
       <AuthScreen
         message={authMessage}
+        requireUnlock={requireUnlock}
         onExplore={() => {
           setAuthMessage('')
           enterReadOnly()
@@ -129,7 +167,7 @@ function AppLayout() {
 
   const onLogout = () => {
     setSessionError('')
-    void lockSession()
+    void lockSession('', true)
   }
 
   const requireAuth = () => {
@@ -237,5 +275,10 @@ export default function App() {
     }
   }, [session, readOnly])
 
-  return <AppLayout />
+  return (
+    <>
+      <PwaInstallCoordinator />
+      <AppLayout />
+    </>
+  )
 }
