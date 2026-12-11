@@ -4023,6 +4023,78 @@ a:hover {
   margin: 3px 0 8px;
 }
 
+.public-id-block {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.public-id-control {
+  align-items: center;
+  display: flex;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.public-id-label {
+  color: var(--muted);
+  flex: 0 0 auto;
+  font-size: 12px;
+}
+
+.public-id-value {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  flex: 0 1 auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px 0;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.public-id-value:hover,
+.public-id-value:focus-visible {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.public-id-copy {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: 0 0 auto;
+  font: inherit;
+  font-size: 12px;
+  gap: 3px;
+  padding: 3px 4px;
+}
+
+.public-id-copy:hover,
+.public-id-copy:focus-visible {
+  color: var(--ink);
+}
+
+.public-id-notice {
+  color: var(--muted);
+  display: block;
+  font-size: 11px;
+  min-height: 1em;
+}
+
+.account-id-section h3 {
+  font-size: 14px;
+  margin: 12px 0 5px;
+}
+
 @media (max-width: 560px) {
   .install-recommendation {
     align-items: flex-start;

@@ -11,6 +11,7 @@ import {
   MODERATION_SPAM_THRESHOLDS,
 } from '../config/moderation'
 import { supportsNip44 } from '../lib/moderation/muteList'
+import { shortPublicId } from '../lib/display/publicId'
 
 type EntryType = 'muted' | 'blocked' | 'word' | 'hashtag'
 
@@ -19,10 +20,6 @@ const entryLabels: Record<EntryType, string> = {
   blocked: 'Cuenta bloqueada',
   word: 'Palabra silenciada',
   hashtag: 'Hashtag silenciado',
-}
-
-function shortPubkey(pubkey: string) {
-  return `${pubkey.slice(0, 8)}…${pubkey.slice(-8)}`
 }
 
 export function ModerationSettings() {
@@ -241,14 +238,14 @@ export function ModerationSettings() {
       <ul aria-label="Cuentas silenciadas" className="moderation-entry-list">
         {moderation.mutedPubkeys.map((pubkey) => (
           <li key={`muted-${pubkey}`}>
-            <span>Silenciada · {shortPubkey(pubkey)}</span>
-            <button aria-label={`Quitar silencio a ${shortPubkey(pubkey)}`} className="relay-remove" onClick={() => moderation.removeMutedPubkey(pubkey)} type="button"><Trash2 aria-hidden="true" size={16} /></button>
+            <span>Silenciada · {shortPublicId(pubkey)}</span>
+            <button aria-label={`Quitar silencio a ${shortPublicId(pubkey)}`} className="relay-remove" onClick={() => moderation.removeMutedPubkey(pubkey)} type="button"><Trash2 aria-hidden="true" size={16} /></button>
           </li>
         ))}
         {moderation.blockedPubkeys.map((pubkey) => (
           <li key={`blocked-${pubkey}`}>
-            <span>Bloqueada · {shortPubkey(pubkey)}</span>
-            <button aria-label={`Desbloquear ${shortPubkey(pubkey)}`} className="relay-remove" onClick={() => moderation.removeBlockedPubkey(pubkey)} type="button"><Trash2 aria-hidden="true" size={16} /></button>
+            <span>Bloqueada · {shortPublicId(pubkey)}</span>
+            <button aria-label={`Desbloquear ${shortPublicId(pubkey)}`} className="relay-remove" onClick={() => moderation.removeBlockedPubkey(pubkey)} type="button"><Trash2 aria-hidden="true" size={16} /></button>
           </li>
         ))}
         {moderation.mutedWords.map((word) => (

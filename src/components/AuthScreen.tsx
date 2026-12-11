@@ -40,6 +40,7 @@ import { useSessionPreferenceStore } from '../store/sessionPreferenceStore'
 import { OfficialAccountCard } from './OfficialAccountCard'
 import { PwaInstallRecommendation } from './PwaInstall'
 import { shouldEnableNeonGlyphs } from './NeonGlyphs/neonGlyphsSupport'
+import { shortPublicId } from '../lib/display/publicId'
 
 const NeonGlyphs = lazy(() => import('./NeonGlyphs/NeonGlyphs'))
 
@@ -74,10 +75,6 @@ interface BackupDraft {
 }
 
 const relayHints = ['wss://relay.damus.io', 'wss://nos.lol']
-
-function shortPublicKey(pubkey: string): string {
-  return `${pubkey.slice(0, 8)}…${pubkey.slice(-6)}`
-}
 
 function readableError(error: unknown): string {
   return error instanceof Error ? error.message : 'Ocurrió un error inesperado.'
@@ -512,7 +509,7 @@ export function AuthScreen({
       activateSession({
         pubkey: normalizedPubkey,
         npub: npubEncode(normalizedPubkey),
-        displayName: `@${shortPublicKey(normalizedPubkey)}`,
+        displayName: `@${shortPublicId(normalizedPubkey)}`,
         method: 'nip07',
         privateKey: null,
         backupConfirmed: true,
@@ -541,7 +538,7 @@ export function AuthScreen({
     const session: AuthSession = {
       pubkey: normalizedPubkey,
       npub,
-      displayName: `@${shortPublicKey(pubkey)}`,
+      displayName: `@${shortPublicId(normalizedPubkey)}`,
       method: 'nip46',
       privateKey: null,
       backupConfirmed: true,

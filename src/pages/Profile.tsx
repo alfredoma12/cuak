@@ -26,6 +26,7 @@ import { useImageUploads } from '../hooks/useImageUploads'
 import type { ImagePurpose } from '../lib/media/types'
 import { useModerationFilter, useModeratedAuthor } from '../hooks/useModeration'
 import { getOfficialPubkey } from '../config/official'
+import { PublicIdCopy } from '../components/PublicIdCopy'
 
 const profileTabs: { id: ProfileFeedTab; label: string }[] = [
   { id: 'posts', label: 'Publicaciones' },
@@ -687,7 +688,7 @@ export function ProfilePage() {
         <h2>{displayName}</h2>
         {isOfficialAccount && <span className="official-account-badge">Cuenta oficial</span>}
         {handle && <p className="profile-handle">@{handle.replace(/^@/, '')}</p>}
-        <p className="profile-pubkey">ID público · {shortPublicId(pubkey)}</p>
+        <PublicIdCopy pubkey={pubkey} />
         {nip05Verified && <p className="profile-nip05"><BadgeCheck aria-label="Nombre verificado" size={16} />{nip05}</p>}
         {bio && <p className="profile-bio">{bio}</p>}
         {website && <a className="profile-website" href={website} rel="noopener noreferrer nofollow" target="_blank">{website}</a>}

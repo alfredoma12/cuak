@@ -11,6 +11,7 @@ import {
 import { NavLink } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
 import { FEEDBACK_MAILTO } from '../config/feedback'
+import { shortPublicId } from '../lib/display/publicId'
 
 const navigation = [
   { label: 'Inicio', to: '/', icon: House },
@@ -98,7 +99,7 @@ export function Sidebar({
             </div>
             <div className="account-details">
               <strong>{session.displayName}</strong>
-              <span>ID público · {session.pubkey.slice(0, 8)}…</span>
+              <span>ID público · {shortPublicId(session.pubkey)}</span>
             </div>
             <button
               aria-label="Cerrar sesión"

@@ -4,6 +4,7 @@ import { MoreHorizontal, X } from 'lucide-react'
 import type { Event, EventTemplate } from 'nostr-tools/pure'
 import { useAuthStore } from '../store/authStore'
 import { useModerationStore } from '../store/moderationStore'
+import { shortPublicId } from '../lib/display/publicId'
 import { AuthenticationRequiredError, useNostrPublish } from '../hooks/useNostrPublish'
 
 type ReportCategory = 'spam' | 'illegal' | 'impersonation' | 'other'
@@ -37,7 +38,7 @@ export function ModerationMenu({
     <div className="post-menu-wrap is-more-menu">
       <button
         aria-expanded={open}
-        aria-label={`Más opciones para la cuenta ${pubkey.slice(0, 8)}`}
+        aria-label={`Más opciones para la cuenta ${shortPublicId(pubkey)}`}
         className="post-more"
         onClick={(click) => {
           click.stopPropagation()

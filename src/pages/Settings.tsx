@@ -29,6 +29,7 @@ import {
   type InactivityTimeout,
 } from '../store/sessionPreferenceStore'
 import { InstallAppButton } from '../components/PwaInstall'
+import { PublicIdCopy } from '../components/PublicIdCopy'
 
 const stateLabels: Record<RelayConnectionState, string> = {
   connected: 'Conectado',
@@ -237,6 +238,14 @@ export function Settings() {
       <header className="settings-header">
         <h1 id="settings-title">Ajustes</h1>
       </header>
+      {session && (
+        <div className="settings-section account-id-section">
+          <h2>Cuenta</h2>
+          <h3>Tu ID público</h3>
+          <PublicIdCopy pubkey={session.pubkey} showLabel={false} />
+          <p>Es seguro compartirlo. Es distinto de tu clave secreta, que nunca debes compartir.</p>
+        </div>
+      )}
       <div className="settings-section">
         <h2>Sesión y seguridad</h2>
         <p>El bloqueo por inactividad no elimina la cuenta ni su copia cifrada.</p>
