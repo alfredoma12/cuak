@@ -22,10 +22,8 @@ jobs:
       pages: write
       id-token: write
     env:
-      VITE_BASE_PATH: ${{ vars.CUAK_BASE_PATH || format('/{0}/', github.event.repository.name) }}
       VITE_MODERATION_LEGAL_CONTACT: ${{ vars.MODERATION_LEGAL_CONTACT }}
       VITE_REPOSITORY_HISTORY_URL: ${{ vars.REPOSITORY_HISTORY_URL }}
-      VITE_CUSTOM_DOMAIN: ${{ vars.CUAK_CUSTOM_DOMAIN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -3,14 +3,10 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(() => {
   const env = process.env
-  const base =
-    env.VITE_BASE_PATH?.trim() ||
-    (env.VITE_CUSTOM_DOMAIN ? '/' : '/cuak-app/')
-
   return {
-    base,
+    base: '/',
     plugins: [
       react(),
       tailwindcss(),
@@ -23,8 +19,8 @@ export default defineConfig(({ mode }) => {
           short_name: 'Cuak',
           description: 'Conversaciones abiertas para compartir ideas.',
           lang: 'es',
-          start_url: base,
-          scope: base,
+          start_url: '/',
+          scope: '/',
           display: 'standalone',
           theme_color: '#000000',
           background_color: '#000000',

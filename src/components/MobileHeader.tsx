@@ -30,7 +30,7 @@ export function MobileHeader({ onLogin }: { onLogin: () => void }) {
           alt=""
           aria-hidden="true"
           className="brand-logo"
-          src={`${import.meta.env.BASE_URL}pato.png`}
+          src="/pato.png"
         />
         <strong>Cuak</strong>
       </a>

@@ -42,10 +42,11 @@ npm run preview
    **GitHub Actions**.
 2. Configura la variable `MODERATION_LEGAL_CONTACT` con una dirección de correo
    legal real. La compilación se detiene si falta o conserva el valor de ejemplo.
-3. Al usar un subdirectorio, configura `VITE_BASE_PATH` con su ruta, por ejemplo
-   `/cuak-app/`. Para un dominio propio, configura `VITE_CUSTOM_DOMAIN` y usa
-   `/` como ruta base.
-4. El flujo de publicación se ejecuta al actualizar la rama `main`.
+3. En **Settings > Pages > Custom domain**, configura `cuak.lat` y guarda.
+   El archivo `public/CNAME` se incluye en cada despliegue. Configura los
+   registros DNS del dominio para GitHub Pages según las instrucciones de GitHub.
+4. El flujo de publicación se ejecuta al actualizar la rama `main`; Vite compila
+   la aplicación con ruta base `/`, adecuada para el dominio personalizado.
 
 La aplicación puede instalarse en dispositivos compatibles. Sin conexión se
 muestra una página de respaldo; las publicaciones y otros datos en vivo requieren

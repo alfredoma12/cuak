@@ -40,7 +40,7 @@ export function Sidebar({
           alt=""
           aria-hidden="true"
           className="brand-logo"
-          src={`${import.meta.env.BASE_URL}pato.png`}
+          src="/pato.png"
         />
         <span>Cuak</span>
       </NavLink>
