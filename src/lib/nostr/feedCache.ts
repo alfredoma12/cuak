@@ -5,6 +5,19 @@ import type { FeedPage } from './events'
 
 type FeedData = InfiniteData<FeedPage, number | undefined>
 
+export function resetInfiniteQueryToFirstPage(
+  queryClient: QueryClient,
+  queryKey: readonly unknown[],
+) {
+  const current = queryClient.getQueryData<InfiniteData<unknown, unknown>>(queryKey)
+  if (!current || current.pages.length <= 1) return
+  queryClient.setQueryData<InfiniteData<unknown, unknown>>(queryKey, {
+    ...current,
+    pages: current.pages.slice(0, 1),
+    pageParams: current.pageParams.slice(0, 1),
+  })
+}
+
 function sortAndDedupe(events: Event[]) {
   const unique = new Map<string, Event>()
   for (const event of events) unique.set(event.id, event)

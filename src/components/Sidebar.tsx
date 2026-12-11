@@ -8,10 +8,13 @@ import {
   Settings,
   UserRound,
 } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
 import { FEEDBACK_MAILTO } from '../config/feedback'
 import { shortPublicId } from '../lib/display/publicId'
+import { getRefreshKeyForNavigation } from '../lib/navigation/pageRefresh'
+import { useHomeFeedStore } from '../store/homeFeedStore'
+import { usePageRefreshStore } from '../store/pageRefreshStore'
 
 const navigation = [
   { label: 'Inicio', to: '/', icon: House },
@@ -33,6 +36,8 @@ export function Sidebar({
   unreadNotifications?: number
 }) {
   const session = useAuthStore((state) => state.session)
+  const { pathname } = useLocation()
+  const homeTab = useHomeFeedStore((state) => state.activeTab)
 
   return (
     <aside className="sidebar" aria-label="Navegación principal">
@@ -59,6 +64,13 @@ export function Sidebar({
             }
             end={to === '/'}
             key={to}
+            onClick={(event) => {
+              const refreshKey = getRefreshKeyForNavigation(pathname, to, homeTab)
+              if (!refreshKey) return
+              event.preventDefault()
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+              void usePageRefreshStore.getState().refresh(refreshKey)
+            }}
             title={label}
             to={to}
           >

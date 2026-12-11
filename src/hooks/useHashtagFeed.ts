@@ -3,7 +3,10 @@ import type { Event } from 'nostr-tools/pure'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MAX_LIVE_EVENTS } from '../config/relays'
 import { fetchHashtagPage, subscribeToLiveHashtag } from '../lib/nostr/activity'
-import { prependFeedEventsToQuery } from '../lib/nostr/feedCache'
+import {
+  prependFeedEventsToQuery,
+  resetInfiniteQueryToFirstPage,
+} from '../lib/nostr/feedCache'
 import { useRelayStore } from '../store/relayStore'
 import { useModerationFilter } from './useModeration'
 
@@ -76,14 +79,23 @@ export function useHashtagFeed(value: string) {
   }, [query.isSuccess, relayKey, relays, tag])
 
   const loadNewEvents = useCallback(() => {
-    if (liveEvents.length === 0) return
-    prependFeedEventsToQuery(queryClient, queryKey, liveEvents, 200)
-    for (const event of liveEvents) seenIds.current.add(event.id)
+    const bufferedEvents = liveRef.current
+    if (bufferedEvents.length === 0) return
+    prependFeedEventsToQuery(queryClient, queryKey, bufferedEvents, 200)
+    for (const event of bufferedEvents) seenIds.current.add(event.id)
     liveRef.current = []
     liveIds.current.clear()
     setLiveEvents([])
     setLiveError('')
-  }, [liveEvents, queryClient, queryKey])
+  }, [queryClient, queryKey])
+
+  const refreshFirstPage = useCallback(async () => {
+    resetInfiniteQueryToFirstPage(queryClient, queryKey)
+    const result = await query.refetch()
+    if (result.isError) throw result.error ?? new Error('No se pudo actualizar el hashtag.')
+    loadNewEvents()
+    resetInfiniteQueryToFirstPage(queryClient, queryKey)
+  }, [loadNewEvents, query.refetch, queryClient, queryKey])
 
   return {
     ...query,
@@ -91,6 +103,7 @@ export function useHashtagFeed(value: string) {
     liveEvents: visibleLiveEvents,
     liveError,
     loadNewEvents,
+    refreshFirstPage,
     tag,
   }
 }

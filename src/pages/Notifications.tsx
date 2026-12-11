@@ -14,6 +14,7 @@ import { getEmbeddedRepost } from '../lib/nostr/events'
 import { groupNotifications, type NotificationEntry } from '../lib/nostr/notifications'
 import { useAuthStore } from '../store/authStore'
 import { shortPublicId } from '../lib/display/publicId'
+import { useRegisterPageRefresh } from '../hooks/usePageRefresh'
 
 function displayText(profile: Record<string, unknown> | undefined, field: string) {
   const value = profile?.[field]
@@ -108,6 +109,11 @@ export function NotificationsPage({
   const engagements = useEngagements(notesToCount.map((event) => event.id))
   const profiles = profilesQuery.data ?? {}
   const requireAuth = useCallback(() => useAuthStore.setState({ readOnly: false }), [])
+  const refreshNotifications = useCallback(async () => {
+    if (!pubkey) return
+    await notifications.refreshFirstPage()
+  }, [notifications.refreshFirstPage, pubkey])
+  useRegisterPageRefresh(pubkey ? 'notifications' : null, refreshNotifications)
 
   useEffect(() => {
     notifications.markRead()

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useComposerStore } from '../store/composerStore'
 import { PostComposer } from './PostComposer'
 
@@ -8,16 +8,25 @@ export function ComposerModalHost({
   onRequireAuth: () => void
 }) {
   const intent = useComposerStore((state) => state.intent)
+  const draft = useComposerStore((state) => state.draft)
   const closeComposer = useComposerStore((state) => state.closeComposer)
+  const requestClose = useCallback((afterPublish = false) => {
+    if (
+      !afterPublish &&
+      draft.trim() &&
+      !window.confirm('¿Cerrar el compositor? Tu borrador se conservará para continuar después.')
+    ) return
+    closeComposer()
+  }, [closeComposer, draft])
 
   useEffect(() => {
     if (!intent) return
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeComposer()
+      if (event.key === 'Escape') requestClose()
     }
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [intent, closeComposer])
+  }, [intent, requestClose])
 
   if (!intent) return null
 
@@ -25,7 +34,7 @@ export function ComposerModalHost({
     <div
       className="composer-modal-backdrop"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) closeComposer()
+        if (event.target === event.currentTarget) requestClose()
       }}
     >
       <section
@@ -37,7 +46,7 @@ export function ComposerModalHost({
         <PostComposer
           intent={intent}
           modal
-          onClose={closeComposer}
+          onClose={requestClose}
           onRequireAuth={onRequireAuth}
         />
       </section>

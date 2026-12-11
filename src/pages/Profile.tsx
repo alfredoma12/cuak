@@ -25,8 +25,9 @@ import { useRelayStore } from '../store/relayStore'
 import { useImageUploads } from '../hooks/useImageUploads'
 import type { ImagePurpose } from '../lib/media/types'
 import { useModerationFilter, useModeratedAuthor } from '../hooks/useModeration'
-import { getOfficialPubkey } from '../config/official'
+import { isOfficialAccount } from '../config/official'
 import { PublicIdCopy } from '../components/PublicIdCopy'
+import { useRegisterPageRefresh } from '../hooks/usePageRefresh'
 
 const profileTabs: { id: ProfileFeedTab; label: string }[] = [
   { id: 'posts', label: 'Publicaciones' },
@@ -131,6 +132,8 @@ function ProfileFeed({
   onRequireAuth: () => void
 }) {
   const feed = useProfileFeed(pubkey, tab)
+  const refresh = useCallback(async () => feed.refreshFirstPage(), [feed.refreshFirstPage])
+  useRegisterPageRefresh('profile', refresh)
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(() => new Set())
   const [visibleRange, setVisibleRange] = useState({ startIndex: 0, endIndex: 8 })
   const sentinel = useRef<HTMLDivElement>(null)
@@ -628,6 +631,17 @@ export function ProfilePage() {
   })
   const ownProfile = Boolean(session && session.pubkey === pubkey)
   const requireAuth = useCallback(() => useAuthStore.setState({ readOnly: false }), [])
+  const refreshProfile = useCallback(async () => {
+    const results = await Promise.all([
+      identity.refetch(),
+      profilesQuery.refetch(),
+      contacts.refetch(),
+      followers.refetch(),
+    ])
+    const failed = results.find((result) => result.isError)
+    if (failed?.isError) throw failed.error ?? new Error('No se pudo actualizar el perfil.')
+  }, [contacts.refetch, followers.refetch, identity.refetch, profilesQuery.refetch])
+  useRegisterPageRefresh(identifier ? 'profile' : null, refreshProfile)
 
   useEffect(() => {
     setProfileOverride(null)
@@ -657,7 +671,7 @@ export function ProfilePage() {
   }
 
   const displayName = metadataText(profile, 'display_name', 'name') || shortPublicId(pubkey)
-  const isOfficialAccount = getOfficialPubkey() === pubkey
+  const isOfficial = isOfficialAccount(pubkey)
   const handle = metadataText(profile, 'name')
   const bio = metadataText(profile, 'about')
   const website = httpsUrl(metadataText(profile, 'website'))
@@ -686,7 +700,7 @@ export function ProfilePage() {
       </div>
       <div className="profile-details">
         <h2>{displayName}</h2>
-        {isOfficialAccount && <span className="official-account-badge">Cuenta oficial</span>}
+        {isOfficial && <span className="official-account-badge">Cuenta oficial</span>}
         {handle && <p className="profile-handle">@{handle.replace(/^@/, '')}</p>}
         <PublicIdCopy pubkey={pubkey} />
         {nip05Verified && <p className="profile-nip05"><BadgeCheck aria-label="Nombre verificado" size={16} />{nip05}</p>}

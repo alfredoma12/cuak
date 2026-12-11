@@ -7,7 +7,7 @@ import {
   fetchFeedPage,
   subscribeToLiveFeed,
 } from '../lib/nostr/events'
-import { prependFeedEvents } from '../lib/nostr/feedCache'
+import { prependFeedEvents, resetInfiniteQueryToFirstPage } from '../lib/nostr/feedCache'
 import { useRelayStore } from '../store/relayStore'
 import { useModerationFilter } from './useModeration'
 
@@ -121,17 +121,23 @@ export function useFeed(options: {
   }, [authors, enabled, query.isSuccess, relayKey])
 
   const loadNewEvents = useCallback(() => {
-    if (liveEvents.length === 0) return
-    const newEvents = liveEvents.filter(
-      (event) => !events.some((existing) => existing.id === event.id),
-    )
+    const newEvents = liveEventsRef.current
+    if (newEvents.length === 0) return
     prependFeedEvents(queryClient, relays, newEvents, scope, authors)
     for (const event of newEvents) seenIds.current.add(event.id)
     liveEventsRef.current = []
     liveIds.current.clear()
     setLiveEvents([])
     setLiveError('')
-  }, [authors, events, liveEvents, queryClient, relays, scope])
+  }, [authors, queryClient, relays, scope])
+
+  const refreshFirstPage = useCallback(async () => {
+    resetInfiniteQueryToFirstPage(queryClient, queryKey)
+    const result = await query.refetch()
+    if (result.isError) throw result.error ?? new Error('No se pudo actualizar el feed.')
+    loadNewEvents()
+    resetInfiniteQueryToFirstPage(queryClient, queryKey)
+  }, [loadNewEvents, query.refetch, queryClient, queryKey])
 
   return {
     ...query,
@@ -139,5 +145,6 @@ export function useFeed(options: {
     liveEvents: visibleLiveEvents,
     liveError,
     loadNewEvents,
+    refreshFirstPage,
   }
 }

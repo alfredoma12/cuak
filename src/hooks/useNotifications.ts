@@ -11,6 +11,7 @@ import { groupNotifications } from '../lib/nostr/notifications'
 import { useNotificationStore } from '../store/notificationStore'
 import { useRelayStore } from '../store/relayStore'
 import { useModerationFilter } from './useModeration'
+import { resetInfiniteQueryToFirstPage } from '../lib/nostr/feedCache'
 
 const NEVER_SUPPRESSED = () => false
 
@@ -104,14 +105,15 @@ export function useNotifications(
   }, [isSuppressed, pubkey, query.isSuccess, relayKey, relays])
 
   const loadNewEvents = useCallback(() => {
-    if (liveEvents.length === 0) return
+    const bufferedEvents = liveRef.current
+    if (bufferedEvents.length === 0) return
     queryClient.setQueryData<InfiniteData<FeedPage, number | undefined>>(
       queryKey,
       (current) => {
         if (!current || current.pages.length === 0) return current
         const firstPage = current.pages[0]
         const firstEvents = sortAndDedupe([
-          ...liveEvents,
+          ...bufferedEvents,
           ...firstPage.events,
         ]).slice(0, 30)
         return {
@@ -120,12 +122,19 @@ export function useNotifications(
         }
       },
     )
-    for (const event of liveEvents) seenIds.current.add(event.id)
+    for (const event of bufferedEvents) seenIds.current.add(event.id)
     liveRef.current = []
     liveIds.current.clear()
     setLiveEvents([])
     setLiveError('')
-  }, [liveEvents, queryClient, queryKey])
+  }, [queryClient, queryKey])
+
+  const refreshFirstPage = useCallback(async () => {
+    resetInfiniteQueryToFirstPage(queryClient, queryKey)
+    const result = await query.refetch()
+    if (result.isError) throw result.error ?? new Error('No se pudieron actualizar las notificaciones.')
+    loadNewEvents()
+  }, [loadNewEvents, query.refetch, queryClient, queryKey])
 
   const markRead = useCallback(() => {
     if (pubkey) markReadInStore(pubkey)
@@ -145,6 +154,7 @@ export function useNotifications(
     liveEvents: visibleLiveEvents,
     liveError,
     loadNewEvents,
+    refreshFirstPage,
     markRead,
     unreadCount,
   }

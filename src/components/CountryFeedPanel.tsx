@@ -10,6 +10,7 @@ import { useNostrPublish } from '../hooks/useNostrPublish'
 import { useAuthStore } from '../store/authStore'
 import { useCountryPreferenceStore } from '../store/countryPreferenceStore'
 import { Post } from './Post'
+import { useRegisterPageRefresh } from '../hooks/usePageRefresh'
 
 export function CountryHashtagFollowButton({ hashtag }: { hashtag: string }) {
   const session = useAuthStore((state) => state.session)
@@ -61,12 +62,16 @@ export function CountryFeedPanel({
   tags,
   title,
   followHashtag,
+  refreshKey,
 }: {
   tags: string[]
   title: string
   followHashtag?: string
+  refreshKey?: string
 }) {
   const feed = useCountryHashtagFeed(tags, true)
+  const refresh = useCallback(async () => feed.refreshFirstPage(), [feed.refreshFirstPage])
+  useRegisterPageRefresh(refreshKey ?? null, refresh)
   const endRef = useRef<HTMLDivElement>(null)
   const fetchLock = useRef(false)
   const sentinelArmed = useRef(true)
@@ -137,7 +142,7 @@ export function CountryFeedPanel({
         <section className="feed-state" role="alert">
           <CircleAlert aria-hidden="true" size={22} />
           <h2>No se pudo cargar este feed</h2>
-          <button className="feed-retry-button" onClick={() => void feed.refetch()} type="button">Reintentar</button>
+          <button className="feed-retry-button" onClick={() => void feed.refreshFirstPage()} type="button">Reintentar</button>
         </section>
       )}
       {feed.isSuccess && feed.events.length === 0 && (

@@ -1,5 +1,8 @@
 import { Bell, House, Search, UserRound } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
+import { getRefreshKeyForNavigation } from '../lib/navigation/pageRefresh'
+import { useHomeFeedStore } from '../store/homeFeedStore'
+import { usePageRefreshStore } from '../store/pageRefreshStore'
 
 const mobileItems = [
   { label: 'Inicio', to: '/', icon: House },
@@ -9,6 +12,9 @@ const mobileItems = [
 ]
 
 export function MobileNav({ unreadNotifications = 0 }: { unreadNotifications?: number }) {
+  const { pathname } = useLocation()
+  const homeTab = useHomeFeedStore((state) => state.activeTab)
+
   return (
     <nav aria-label="Navegación móvil" className="mobile-nav">
       {mobileItems.map(({ label, to, icon: Icon }) => (
@@ -23,6 +29,13 @@ export function MobileNav({ unreadNotifications = 0 }: { unreadNotifications?: n
           }
           end={to === '/'}
           key={to}
+          onClick={(event) => {
+            const refreshKey = getRefreshKeyForNavigation(pathname, to, homeTab)
+            if (!refreshKey) return
+            event.preventDefault()
+            window.scrollTo({ top: 0, behavior: 'smooth' })
+            void usePageRefreshStore.getState().refresh(refreshKey)
+          }}
           title={label}
           to={to}
         >

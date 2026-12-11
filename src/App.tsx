@@ -32,6 +32,13 @@ import {
 } from './lib/auth/sessionPersistence'
 import { useSessionPreferenceStore } from './store/sessionPreferenceStore'
 import { PwaInstallCoordinator } from './components/PwaInstall'
+import { PageRefreshStatus } from './hooks/usePageRefresh'
+import { getPageRefreshKey } from './lib/navigation/pageRefresh'
+import {
+  openMobileComposer,
+  shouldShowMobileComposeButton,
+} from './lib/navigation/mobileComposer'
+import { useHomeFeedStore } from './store/homeFeedStore'
 
 const pageTitles: Record<string, string> = {
   '/explorar': 'Explorar',
@@ -42,6 +49,8 @@ const pageTitles: Record<string, string> = {
 
 function AppLayout() {
   const { pathname } = useLocation()
+  const homeTab = useHomeFeedStore((state) => state.activeTab)
+  const refreshKey = getPageRefreshKey(pathname, homeTab)
   const session = useAuthStore((state) => state.session)
   const configuredRelays = useRelayStore((state) => state.relays)
   const setUserRelayList = useRelayStore((state) => state.setUserRelayList)
@@ -56,12 +65,36 @@ function AppLayout() {
   const [authMessage, setAuthMessage] = useState('')
   const [sessionError, setSessionError] = useState('')
   const [requireUnlock, setRequireUnlock] = useState(false)
+  const [keyboardVisible, setKeyboardVisible] = useState(false)
+  const composerIntent = useComposerStore((state) => state.intent)
   const inactivityTimeout = useSessionPreferenceStore(
     (state) => state.inactivityTimeout,
   )
   const setKeepSessionOnDevice = useSessionPreferenceStore(
     (state) => state.setKeepSessionOnDevice,
   )
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return
+    const updateViewport = () => {
+      document.documentElement.style.setProperty(
+        '--visual-viewport-height',
+        `${viewport.height}px`,
+      )
+      setKeyboardVisible(
+        window.innerWidth <= 760 && window.innerHeight - viewport.height > 120,
+      )
+    }
+    updateViewport()
+    viewport.addEventListener('resize', updateViewport)
+    viewport.addEventListener('scroll', updateViewport)
+    return () => {
+      viewport.removeEventListener('resize', updateViewport)
+      viewport.removeEventListener('scroll', updateViewport)
+      document.documentElement.style.removeProperty('--visual-viewport-height')
+      setKeyboardVisible(false)
+    }
+  }, [])
 
   useEffect(() => {
     clearUserRelayList()
@@ -211,6 +244,7 @@ function AppLayout() {
           )}
           {sessionError && <p className="session-error" role="alert">{sessionError}</p>}
           <PwaStatus />
+          {refreshKey && <PageRefreshStatus pageKey={refreshKey} />}
           <Suspense
             fallback={<div className="route-loading" role="status">Cargando…</div>}
           >
@@ -246,15 +280,20 @@ function AppLayout() {
         <RightRail />
       </div>
       <MobileNav unreadNotifications={notifications.unreadCount} />
-      <button
-        aria-label="Crear una publicación"
-        className="mobile-compose-button"
-        onClick={() => requestComposer({ kind: 'note' })}
-        title="Crear una publicación"
-        type="button"
-      >
-        <Plus aria-hidden="true" size={26} strokeWidth={2} />
-      </button>
+      {shouldShowMobileComposeButton(pathname, Boolean(composerIntent), keyboardVisible) && (
+          <button
+            aria-label="Publicar"
+            className="mobile-compose-button"
+            onClick={() => {
+              openMobileComposer(useComposerStore.getState().openComposer)
+              if (!session) requireAuth()
+            }}
+            title="Publicar"
+            type="button"
+          >
+            <Plus aria-hidden="true" size={26} strokeWidth={2} />
+          </button>
+        )}
       <ComposerModalHost onRequireAuth={requireAuth} />
       <span aria-live="polite" className="sr-only">
         {pageTitles[pathname] ? `Sección: ${pageTitles[pathname]}` : ''}

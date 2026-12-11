@@ -27,6 +27,8 @@ import { CountryFeedPanel } from '../components/CountryFeedPanel'
 import { COUNTRY_HASHTAGS } from '../lib/nostr/countryTags'
 import { useCountryPreferenceStore } from '../store/countryPreferenceStore'
 import { useCountryHashtagFeed } from '../hooks/useCountryHashtagFeed'
+import { useRegisterPageRefresh } from '../hooks/usePageRefresh'
+import { usePageRefreshStore } from '../store/pageRefreshStore'
 
 function SkeletonPost() {
   return (
@@ -120,6 +122,30 @@ export function Home() {
           },
         }
       : forYouFeed
+  const refreshForYou = useCallback(async () => {
+    const refreshes = [forYouFeed.refreshFirstPage()]
+    if (followedHashtags.length > 0) refreshes.push(followedTagFeed.refreshFirstPage())
+    await Promise.all(refreshes)
+  }, [followedHashtags.length, followedTagFeed.refreshFirstPage, forYouFeed.refreshFirstPage])
+  const refreshFollowing = useCallback(async () => {
+    if (!session) return
+    if (followingAuthors.length === 0) {
+      const result = await contacts.refetch()
+      if (result.isError) throw result.error ?? new Error('No se pudo actualizar la lista de seguidos.')
+      return
+    }
+    await followingFeed.refreshFirstPage()
+  }, [contacts.refetch, followingAuthors.length, followingFeed.refreshFirstPage, session])
+  useRegisterPageRefresh('home:forYou', refreshForYou)
+  useRegisterPageRefresh(session ? 'home:following' : null, refreshFollowing)
+  const refreshActiveTab = (tab: typeof activeTab) => {
+    if (activeTab === tab) {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      void usePageRefreshStore.getState().refresh(`home:${tab}`)
+      return
+    }
+    setActiveTab(tab)
+  }
   const showStandardFeed =
     activeTab === 'forYou' ||
     (activeTab === 'following' && Boolean(session) && followingAuthors.length > 0)
@@ -317,7 +343,7 @@ export function Home() {
           <button
             aria-selected={activeTab === 'forYou'}
             className={`feed-tab${activeTab === 'forYou' ? ' is-selected' : ''}`}
-            onClick={() => setActiveTab('forYou')}
+            onClick={() => refreshActiveTab('forYou')}
             role="tab"
             type="button"
           >
@@ -326,7 +352,7 @@ export function Home() {
           <button
             aria-selected={activeTab === 'following'}
             className={`feed-tab${activeTab === 'following' ? ' is-selected' : ''}`}
-            onClick={() => setActiveTab('following')}
+            onClick={() => refreshActiveTab('following')}
             role="tab"
             type="button"
           >
@@ -335,7 +361,7 @@ export function Home() {
           <button
             aria-selected={activeTab === 'latinAmerica'}
             className={`feed-tab${activeTab === 'latinAmerica' ? ' is-selected' : ''}`}
-            onClick={() => setActiveTab('latinAmerica')}
+            onClick={() => refreshActiveTab('latinAmerica')}
             role="tab"
             type="button"
           >
@@ -345,7 +371,7 @@ export function Home() {
             <button
               aria-selected={activeTab === 'myCountry'}
               className={`feed-tab${activeTab === 'myCountry' ? ' is-selected' : ''}`}
-              onClick={() => setActiveTab('myCountry')}
+              onClick={() => refreshActiveTab('myCountry')}
               role="tab"
               type="button"
             >
@@ -359,6 +385,7 @@ export function Home() {
           followHashtag={activeTab === 'myCountry'
             ? COUNTRY_HASHTAGS.find((country) => country.code === myCountry)?.primary
             : undefined}
+          refreshKey={`home:${activeTab}`}
           tags={countryFeedTags}
           title={activeTab === 'latinAmerica' ? 'Latinoamérica' : 'Mi país'}
         />
@@ -406,6 +433,7 @@ export function Home() {
         </p>
       )}
       <PostComposer
+        hideOnMobile
         intent={{ kind: 'note' }}
         onFocusChange={setComposerFocused}
         onRequireAuth={requireAuth}

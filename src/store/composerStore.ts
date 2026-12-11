@@ -21,7 +21,7 @@ export const useComposerStore = create<ComposerState>()(
       intent: null,
       draft: '',
       openComposer: (intent) => set({ intent }),
-      closeComposer: () => set({ intent: null, draft: '' }),
+      closeComposer: () => set({ intent: null }),
       setDraft: (draft) => set({ draft }),
     }),
     {

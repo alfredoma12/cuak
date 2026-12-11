@@ -399,6 +399,46 @@ a:hover {
   background: color-mix(in srgb, var(--surface) 91%, transparent);
 }
 
+.page-refresh-status {
+  display: flex;
+  min-height: 2px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.page-refresh-status.is-error {
+  min-height: 38px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+
+.page-refresh-status button {
+  padding: 4px 8px;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+}
+
+.page-refresh-line {
+  display: block;
+  width: 30%;
+  height: 2px;
+  background: #1d9bf0;
+  animation: page-refresh-progress 900ms ease-in-out infinite alternate;
+}
+
+@keyframes page-refresh-progress {
+  from { transform: translateX(-45%); }
+  to { transform: translateX(45%); }
+}
+
 .feed-title-row {
   display: flex;
   min-height: 53px;
@@ -455,6 +495,13 @@ a:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.country-hashtag-suggestion-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .country-hashtag-chip,
@@ -2617,6 +2664,17 @@ a:hover {
     padding: 0 14px;
   }
 
+  .country-hashtag-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+  }
+
+  .country-hashtag-chip {
+    flex: 0 0 auto;
+  }
+
   .post {
     gap: 9px;
     padding: 11px 13px 6px;
@@ -2678,16 +2736,18 @@ a:hover {
   .mobile-compose-button {
     position: fixed;
     z-index: 10;
-    right: 18px;
-    bottom: calc(69px + env(safe-area-inset-bottom));
+    right: 16px;
+    bottom: calc(68px + env(safe-area-inset-bottom));
     display: grid;
-    width: 52px;
-    height: 52px;
+    width: 56px;
+    height: 56px;
     place-items: center;
     color: #ffffff;
-    background: var(--accent);
+    background: #1d9bf0;
     border: 0;
     border-radius: 50%;
+    box-shadow: none;
+    background-image: none;
   }
 
   .mobile-compose-button:disabled {
@@ -3274,22 +3334,45 @@ a:hover {
     padding: 10px 13px 8px;
   }
 
+  .post-composer.is-hidden-on-mobile {
+    display: none;
+  }
+
   .post-composer.is-modal-composer .composer-editor {
     padding: 10px 13px 12px;
   }
 
   .composer-modal-backdrop {
-    padding: 8px 0 0;
+    height: var(--visual-viewport-height, 100dvh);
+    align-items: stretch;
+    overflow: hidden;
+    padding: 0;
   }
 
   .composer-modal {
     width: 100%;
-    max-height: calc(100vh - 8px);
-    border-radius: 14px 14px 0 0;
+    height: 100%;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 0;
+  }
+
+  .post-composer.is-modal-composer .composer-bottom {
+    position: sticky;
+    z-index: 3;
+    bottom: 0;
+    padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1px solid var(--line);
   }
 
   .post-action-count {
     font-size: 10px;
+  }
+
+  .post-composer.is-modal-composer .composer-submit-group {
+    gap: 7px;
   }
 }
 

@@ -36,6 +36,7 @@ import { COUNTRY_HASHTAGS } from '../lib/nostr/countryTags'
 import { useCountryPreferenceStore } from '../store/countryPreferenceStore'
 import { useHomeFeedStore } from '../store/homeFeedStore'
 import { OfficialAccountCard } from '../components/OfficialAccountCard'
+import { useRegisterPageRefresh } from '../hooks/usePageRefresh'
 
 function SkeletonPost() {
   return (
@@ -141,6 +142,35 @@ export function Explore() {
       : [],
     [activeTab, search.data?.events],
   )
+  const refreshExplore = useCallback(async () => {
+    if (countryView) return
+    if (rawTag) {
+      await tagFeed.refreshFirstPage()
+      return
+    }
+    if (hasTextSearch) {
+      const result = await search.refetch()
+      if (result.isError) throw result.error ?? new Error('No se pudo actualizar la búsqueda.')
+      return
+    }
+    if (detected?.type === 'nip05') {
+      const result = await nip05.refetch()
+      if (result.isError) throw result.error ?? new Error('No se pudo comprobar el nombre verificado.')
+      return
+    }
+    const result = await trends.refetch()
+    if (result.isError) throw result.error ?? new Error('No se pudieron actualizar las tendencias.')
+  }, [
+    countryView,
+    detected?.type,
+    hasTextSearch,
+    nip05.refetch,
+    rawTag,
+    search.refetch,
+    tagFeed.refreshFirstPage,
+    trends.refetch,
+  ])
+  useRegisterPageRefresh('explore', refreshExplore)
 
   return (
     <section className="explore-page" aria-labelledby="explore-title">
@@ -337,6 +367,7 @@ export function Explore() {
         {countryView && (
           <CountryFeedPanel
             followHashtag={countryView === 'myCountry' ? selectedCountry?.primary : undefined}
+            refreshKey="explore"
             tags={exploreCountryTags}
             title={countryView === 'latinAmerica' ? 'Latinoamérica' : 'Mi país'}
           />

@@ -112,13 +112,15 @@ function mentionMatch(value: string, caret: number) {
 export function PostComposer({
   intent,
   modal = false,
+  hideOnMobile = false,
   onClose,
   onRequireAuth,
   onFocusChange,
 }: {
   intent: ComposerIntent
   modal?: boolean
-  onClose?: () => void
+  hideOnMobile?: boolean
+  onClose?: (afterPublish?: boolean) => void
   onRequireAuth: () => void
   onFocusChange?: (focused: boolean) => void
 }) {
@@ -236,7 +238,7 @@ export function PostComposer({
       setDraft('')
       setSensitive(false)
       uploads.clear()
-      if (modal) onClose?.()
+      if (modal) onClose?.(true)
     } catch (reason) {
       if (reason instanceof AuthenticationRequiredError) {
         onRequireAuth()
@@ -274,7 +276,7 @@ export function PostComposer({
       setDraft('')
       setSensitive(false)
       uploads.clear()
-      if (modal) onClose?.()
+      if (modal) onClose?.(true)
     } catch (reason) {
       if (reason instanceof AuthenticationRequiredError) onRequireAuth()
       else setError(reason instanceof Error ? reason.message : 'No se pudo reintentar.')
@@ -318,6 +320,7 @@ export function PostComposer({
     .filter((country) =>
       usedCountryCodes.size === 0 || hasPrimaryTag(country.primary),
     )
+  const hasCuakTag = /(^|[^\p{L}\p{N}_#])#cuak(?=$|[^\p{L}\p{N}_-])/iu.test(draft)
 
   function toggleCountryChip(primary: string) {
     const acknowledgementKey = 'cuak-country-hashtag-warning-v1'
@@ -343,7 +346,7 @@ export function PostComposer({
   return (
     <form
       aria-label={intent.kind === 'reply' ? 'Responder a la nota' : 'Compositor de publicaciones'}
-      className={`post-composer${modal ? ' is-modal-composer' : ''}`}
+      className={`post-composer${modal ? ' is-modal-composer' : ''}${hideOnMobile ? ' is-hidden-on-mobile' : ''}`}
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes('Files')) event.preventDefault()
       }}
@@ -381,7 +384,7 @@ export function PostComposer({
           <button
             aria-label="Cerrar compositor"
             className="composer-modal-close"
-            onClick={onClose}
+            onClick={() => onClose?.()}
             type="button"
           >
             <X aria-hidden="true" size={19} />
@@ -456,26 +459,39 @@ export function PostComposer({
           {intent.kind === 'quote' && (
             <div className="quote-reference-note">Se añadirá la referencia verificable a esta nota.</div>
           )}
-          {intent.kind === 'note' && countryChips.length > 0 && (
+          {intent.kind === 'note' && (
             <div className="country-hashtag-suggestions">
-              <span>Añadir hashtag de país (opcional)</span>
-              <div aria-label="Hashtags de país disponibles" className="country-hashtag-chips">
-                {countryChips.map((country) => {
-                  const selected = hasPrimaryTag(country.primary)
-                  return (
-                    <button
-                      aria-label={`${selected ? 'Quitar' : 'Añadir'} hashtag #${country.primary}`}
-                      aria-pressed={selected}
-                      className={`country-hashtag-chip${selected ? ' is-selected' : ''}`}
-                      key={country.code}
-                      onClick={() => toggleCountryChip(country.primary)}
-                      type="button"
-                    >
-                      {country.name}
-                    </button>
-                  )
-                })}
+              <div className="country-hashtag-suggestion-heading">
+                <span>Añadir hashtag de país (opcional)</span>
+                <button
+                  aria-label={`${hasCuakTag ? 'Quitar' : 'Añadir'} hashtag #cuak`}
+                  aria-pressed={hasCuakTag}
+                  className={`country-hashtag-chip${hasCuakTag ? ' is-selected' : ''}`}
+                  onClick={() => setDraft(toggleCountryHashtag(draft, 'cuak'))}
+                  type="button"
+                >
+                  #cuak
+                </button>
               </div>
+              {countryChips.length > 0 && (
+                <div aria-label="Hashtags de país disponibles" className="country-hashtag-chips">
+                  {countryChips.map((country) => {
+                    const selected = hasPrimaryTag(country.primary)
+                    return (
+                      <button
+                        aria-label={`${selected ? 'Quitar' : 'Añadir'} hashtag #${country.primary}`}
+                        aria-pressed={selected}
+                        className={`country-hashtag-chip${selected ? ' is-selected' : ''}`}
+                        key={country.code}
+                        onClick={() => toggleCountryChip(country.primary)}
+                        type="button"
+                      >
+                        {country.name}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
             </div>
           )}
           {uploads.postItems.length > 0 && (

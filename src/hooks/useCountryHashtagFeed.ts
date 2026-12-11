@@ -8,6 +8,7 @@ import {
 } from '../lib/nostr/activity'
 import { useRelayStore } from '../store/relayStore'
 import { useModerationFilter } from './useModeration'
+import { resetInfiniteQueryToFirstPage } from '../lib/nostr/feedCache'
 
 function sortAndDedupe(events: Event[]) {
   return [...new Map(events.map((event) => [event.id, event])).values()]
@@ -21,8 +22,12 @@ export function useCountryHashtagFeed(tags: string[], enabled: boolean) {
     () => [...new Set(tags.map((tag) => tag.replace(/^#/, '').trim().toLowerCase()))].sort(),
     [tags],
   )
+  const queryKey = useMemo(
+    () => ['country-hashtag-feed', relays, normalizedTags] as const,
+    [normalizedTags, relays],
+  )
   const query = useInfiniteQuery({
-    queryKey: ['country-hashtag-feed', relays, normalizedTags],
+    queryKey,
     queryFn: ({ pageParam, signal }) =>
       fetchCountryHashtagPage(relays, normalizedTags, pageParam, signal),
     initialPageParam: undefined as number | undefined,
@@ -77,23 +82,40 @@ export function useCountryHashtagFeed(tags: string[], enabled: boolean) {
   }, [enabled, normalizedTags, query.isSuccess, relays])
 
   const loadNewEvents = useCallback(() => {
-    const newEvents = liveEvents.filter((event) => !events.some((item) => item.id === event.id))
-    if (!newEvents.length) return
-    queryClient.setQueryData(['country-hashtag-feed', relays, normalizedTags], (current: typeof query.data) => {
-      if (!current) return current
-      const firstPage = current.pages[0]
-      if (!firstPage) return current
-      const merged = sortAndDedupe([...newEvents, ...firstPage.events])
-      return {
-        ...current,
-        pages: [{ ...firstPage, events: merged.slice(0, FEED_PAGE_SIZE) }, ...current.pages.slice(1)],
-      }
-    })
+    const bufferedEvents = liveRef.current
+    const newEvents = bufferedEvents.filter((event) => !events.some((item) => item.id === event.id))
+    if (newEvents.length > 0) {
+      queryClient.setQueryData(queryKey, (current: typeof query.data) => {
+        if (!current) return current
+        const firstPage = current.pages[0]
+        if (!firstPage) return current
+        const merged = sortAndDedupe([...newEvents, ...firstPage.events])
+        return {
+          ...current,
+          pages: [{ ...firstPage, events: merged.slice(0, FEED_PAGE_SIZE) }, ...current.pages.slice(1)],
+        }
+      })
+    }
     for (const event of newEvents) seenIds.current.add(event.id)
     liveRef.current = []
     liveIds.current.clear()
+    setLiveError('')
     setLiveEvents([])
-  }, [events, liveEvents, normalizedTags, queryClient, relays])
+  }, [events, queryClient, queryKey])
 
-  return { ...query, events, liveEvents: visibleLiveEvents, liveError, loadNewEvents }
+  const refreshFirstPage = useCallback(async () => {
+    resetInfiniteQueryToFirstPage(queryClient, queryKey)
+    const result = await query.refetch()
+    if (result.isError) throw result.error ?? new Error('No se pudo actualizar este feed.')
+    loadNewEvents()
+  }, [loadNewEvents, query.refetch, queryClient, queryKey])
+
+  return {
+    ...query,
+    events,
+    liveEvents: visibleLiveEvents,
+    liveError,
+    loadNewEvents,
+    refreshFirstPage,
+  }
 }

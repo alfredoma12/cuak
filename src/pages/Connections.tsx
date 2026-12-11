@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CircleAlert, LoaderCircle } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -10,6 +10,7 @@ import { useContacts } from '../hooks/useContacts'
 import { fetchFollowers } from '../lib/nostr/contacts'
 import { useRelayStore } from '../store/relayStore'
 import { useAuthStore } from '../store/authStore'
+import { useRegisterPageRefresh } from '../hooks/usePageRefresh'
 
 const PAGE_SIZE = 30
 
@@ -44,6 +45,13 @@ export function ConnectionsPage({ kind }: { kind: 'followers' | 'following' }) {
     [keys, page],
   )
   const profilesQuery = useProfiles(visibleKeys)
+  const refreshConnections = useCallback(async () => {
+    const result = kind === 'following'
+      ? await contacts.refetch()
+      : await followers.refetch()
+    if (result.isError) throw result.error ?? new Error('No se pudo actualizar la lista.')
+  }, [contacts.refetch, followers.refetch, kind])
+  useRegisterPageRefresh('profile', refreshConnections)
   const title = kind === 'followers' ? 'Seguidores' : 'Siguiendo'
   const loading = identity.isPending || (kind === 'following' ? contacts.isPending : followers.isPending)
   const hasError = identity.isError || (kind === 'following' ? contacts.isError : followers.isError)
