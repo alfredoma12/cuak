@@ -49,4 +49,22 @@ describe('AuthScreen y el fondo WebGL opcional', () => {
     expect(markup).not.toContain('Crear cuenta')
     expect(markup).not.toContain('Ya tengo una clave')
   })
+
+  it('avisa cuando una app instalada no tiene una cuenta local y deja visible la opción de clave', () => {
+    vi.stubGlobal('localStorage', createStorage())
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: true }),
+    })
+    vi.stubGlobal('navigator', {
+      userAgent: 'iPhone',
+      standalone: true,
+    })
+
+    const markup = renderToString(<AuthScreen onExplore={() => undefined} />)
+
+    expect(markup).toContain(
+      'Esta app instalada no comparte la cuenta del navegador. Entra con tu clave respaldada.',
+    )
+    expect(markup).toContain('Ya tengo una clave')
+  })
 })

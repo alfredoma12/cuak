@@ -405,7 +405,7 @@ export function PostComposer({
   return (
     <form
       aria-label={intent.kind === 'reply' ? 'Responder a la nota' : 'Compositor de publicaciones'}
-      className={`post-composer${modal ? ' is-modal-composer' : ''}${hideOnMobile ? ' is-hidden-on-mobile' : ''}`}
+      className={`post-composer${modal ? ' is-modal-composer' : ''}${modal && intent.kind === 'note' ? ' has-country-hashtags' : ''}${hideOnMobile ? ' is-hidden-on-mobile' : ''}`}
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes('Files')) event.preventDefault()
       }}

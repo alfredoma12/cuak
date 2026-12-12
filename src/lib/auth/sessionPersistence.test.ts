@@ -136,4 +136,16 @@ describe('persistencia local de sesión', () => {
     expect(await restoreRememberedPrivateKey(pubkey)).toBeNull()
     expect(indexedDbRecords.has('remembered-local-key')).toBe(false)
   })
+
+  it('permite restaurar la sesión guardada después de bloquearla', async () => {
+    const privateKey = Uint8Array.from({ length: 32 }, (_, index) => index)
+    const pubkey = 'c'.repeat(64)
+    await saveRememberedPrivateKey(pubkey, privateKey)
+    saveAuthSessionHint({ method: 'local', pubkey, displayName: 'Alfredo' })
+
+    useAuthStore.getState().clearSession()
+
+    expect(await restoreRememberedPrivateKey(pubkey)).toEqual(privateKey)
+    expect(readAuthSessionHint()?.method).toBe('local')
+  })
 })

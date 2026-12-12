@@ -25,6 +25,11 @@ import {
   saveRememberedPrivateKey,
 } from '../lib/auth/sessionPersistence'
 import {
+  getPersistentStorageStatus,
+  requestPersistentStorage,
+  type PersistentStorageStatus,
+} from '../lib/storage/persistentStorage'
+import {
   useSessionPreferenceStore,
   type InactivityTimeout,
 } from '../store/sessionPreferenceStore'
@@ -89,6 +94,29 @@ export function Settings() {
   const [mediaServerError, setMediaServerError] = useState('')
   const [sessionPreferenceError, setSessionPreferenceError] = useState('')
   const [sessionPreferenceNotice, setSessionPreferenceNotice] = useState('')
+  const [persistentStorageStatus, setPersistentStorageStatus] = useState<
+    PersistentStorageStatus | 'checking'
+  >('checking')
+
+  useEffect(() => {
+    let active = true
+    void getPersistentStorageStatus()
+      .then((status) => {
+        if (active) setPersistentStorageStatus(status)
+      })
+      .catch((reason: unknown) => {
+        if (active) {
+          setSessionPreferenceError(
+            reason instanceof Error
+              ? `No se pudo consultar el almacenamiento persistente: ${reason.message}`
+              : 'No se pudo consultar el almacenamiento persistente.',
+          )
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   async function updateRememberedSession(enabled: boolean) {
     setSessionPreferenceError('')
@@ -98,11 +126,29 @@ export function Settings() {
         if (!session?.privateKey) {
           throw new Error('Esta opción está disponible cuando la clave se guarda en Cuak.')
         }
+        let storageStatus: PersistentStorageStatus = 'unsupported'
+        let persistenceWarning = ''
+        try {
+          storageStatus = await requestPersistentStorage()
+        } catch (reason) {
+          storageStatus = 'not-granted'
+          persistenceWarning =
+            `No se pudo solicitar almacenamiento persistente: ${reason instanceof Error ? reason.message : 'error desconocido'}.`
+        }
+        setPersistentStorageStatus(storageStatus)
         await saveRememberedPrivateKey(session.pubkey, session.privateKey)
+        setKeepSessionOnDevice(true)
+        setSessionPreferenceNotice(
+          persistenceWarning ||
+            (storageStatus === 'granted'
+              ? 'Almacenamiento persistente concedido. Cualquiera con acceso a este dispositivo podrá usar tu cuenta.'
+              : 'No se concedió almacenamiento persistente; el sistema podría borrar los datos. Cualquiera con acceso a este dispositivo podrá usar tu cuenta.'),
+        )
       } else {
         await deleteRememberedPrivateKey()
+        setKeepSessionOnDevice(false)
+        setSessionPreferenceNotice('Se quitó el acceso guardado en este dispositivo.')
       }
-      setKeepSessionOnDevice(enabled)
     } catch (reason) {
       let cleanupMessage = ''
       if (enabled) {
@@ -119,11 +165,6 @@ export function Settings() {
       )
       return
     }
-    setSessionPreferenceNotice(
-      enabled
-        ? 'Cualquiera con acceso a este dispositivo podrá usar tu cuenta.'
-        : 'Se quitó el acceso guardado en este dispositivo.',
-    )
   }
 
   useEffect(() => {
@@ -263,6 +304,16 @@ export function Settings() {
         <p className="settings-footnote">
           Disponible para cuentas con clave guardada en Cuak. Si se activa, cualquiera
           con acceso a este dispositivo podrá usar tu cuenta.
+        </p>
+        <p className="settings-footnote" role="status">
+          Almacenamiento persistente:{' '}
+          {persistentStorageStatus === 'checking'
+            ? 'consultando…'
+            : persistentStorageStatus === 'granted'
+              ? 'concedido'
+              : persistentStorageStatus === 'not-granted'
+                ? 'no concedido; el sistema podría borrar estos datos'
+                : 'no disponible en este navegador'}
         </p>
         <label className="settings-field" htmlFor="inactivity-timeout">
           <span>Bloquear por inactividad</span>

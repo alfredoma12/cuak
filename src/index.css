@@ -3351,10 +3351,21 @@ a:hover {
   }
 
   .post-composer.is-modal-composer .composer-editor {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-content: stretch;
+    min-width: 0;
     min-height: 0;
     flex: 1;
     overflow: hidden;
     padding: 14px 16px 0;
+  }
+
+  .post-composer.is-modal-composer .composer-editor > .composer-avatar {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
   }
 
   .composer-modal-backdrop {
@@ -3432,31 +3443,56 @@ a:hover {
   }
 
   .post-composer.is-modal-composer .composer-content {
-    display: flex;
-    min-height: 0;
-    flex-direction: column;
-    overflow: hidden;
+    display: contents;
   }
 
   .post-composer.is-modal-composer .composer-content textarea {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
     min-height: 0;
     max-height: none;
-    flex: 1 1 0;
     overflow-y: auto;
     resize: none;
   }
 
+  .post-composer.is-modal-composer .mention-suggestions,
+  .post-composer.is-modal-composer .quote-reference-note {
+    grid-column: 2;
+  }
+
   .post-composer.is-modal-composer .composer-attachments {
-    max-height: 18dvh;
+    display: flex;
+    width: calc(100% + 32px);
+    max-height: 150px;
+    min-width: 0;
+    grid-column: 1 / -1;
+    margin: 8px -16px 0;
+    padding: 0 16px;
     flex: 0 0 auto;
-    overflow: auto;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+  }
+
+  .post-composer.is-modal-composer .composer-attachment {
+    width: min(58vw, 200px);
+    min-width: min(58vw, 200px);
+    flex: 0 0 min(58vw, 200px);
   }
 
   .post-composer.is-modal-composer .composer-modal-country-mobile {
     display: block;
+    width: calc(100% + 32px);
     min-width: 0;
     grid-column: 1 / -1;
     grid-row: 1;
+    margin-left: -16px;
+    padding: 0 16px;
+    border-top: 1px solid var(--line);
   }
 
   .post-composer.is-modal-composer .country-hashtag-suggestions.is-compact {
@@ -3505,15 +3541,20 @@ a:hover {
   .post-composer.is-modal-composer .composer-bottom {
     position: relative;
     z-index: 3;
-    order: 10;
-    margin-top: auto;
+    grid-column: 1 / -1;
+    width: calc(100% + 32px);
+    margin: 0 -16px;
     flex: 0 0 auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 4px 8px;
-    padding: 4px 0 calc(4px + env(safe-area-inset-bottom));
+    padding: 0 16px calc(4px + env(safe-area-inset-bottom));
     background: #000;
+  }
+
+  .post-composer.is-modal-composer:not(.has-country-hashtags) .composer-bottom {
     border-top: 1px solid var(--line);
+    padding-top: 4px;
   }
 
   .post-composer.is-modal-composer .composer-tools {
@@ -3525,6 +3566,11 @@ a:hover {
   .post-composer.is-modal-composer .composer-submit-group {
     grid-column: 2;
     grid-row: 2;
+  }
+
+  .post-composer.is-modal-composer:not(.has-country-hashtags) .composer-tools,
+  .post-composer.is-modal-composer:not(.has-country-hashtags) .composer-submit-group {
+    grid-row: 1;
   }
 
   .post-composer.is-modal-composer .composer-shortcut {

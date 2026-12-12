@@ -41,6 +41,8 @@ import { OfficialAccountCard } from './OfficialAccountCard'
 import { PwaInstallRecommendation } from './PwaInstall'
 import { shouldEnableNeonGlyphs } from './NeonGlyphs/neonGlyphsSupport'
 import { shortPublicId } from '../lib/display/publicId'
+import { requestPersistentStorage } from '../lib/storage/persistentStorage'
+import { isStandaloneMode } from '../lib/pwa/installRecommendation'
 
 const NeonGlyphs = lazy(() => import('./NeonGlyphs/NeonGlyphs'))
 
@@ -134,6 +136,14 @@ export function AuthScreen({
       return null
     }
   })
+  const standaloneWithoutSavedAccount = typeof window !== 'undefined' &&
+    typeof navigator !== 'undefined' &&
+    isStandaloneMode(
+      window.matchMedia('(display-mode: standalone)').matches,
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone),
+    ) &&
+    !vault &&
+    (!sessionHint || sessionHint.method === 'local')
 
   const hasNip07 = typeof window !== 'undefined' && Boolean(window.nostr)
 
@@ -191,9 +201,11 @@ export function AuthScreen({
           if (!vault) throw new Error('No se encontró la copia cifrada de esta cuenta.')
           if (!keepSessionOnDevice || !vault.pubkey) return
           const privateKey = await restoreRememberedPrivateKey(vault.pubkey)
-          if (!privateKey || cancelled) {
-            privateKey?.fill(0)
-            return
+          if (cancelled) return
+          if (!privateKey) {
+            throw new Error(
+              'No se pudo restaurar la clave guardada en este dispositivo. Desbloquea la copia cifrada con tu contraseña o vuelve a entrar con tu clave respaldada.',
+            )
           }
           const pubkey = getPublicKey(privateKey)
           if (pubkey !== vault.pubkey) {
@@ -337,6 +349,17 @@ export function AuthScreen({
     setNotice('')
   }
 
+  async function requestStoragePersistenceWarning(): Promise<string> {
+    try {
+      const status = await requestPersistentStorage()
+      return status === 'granted'
+        ? ''
+        : 'El almacenamiento persistente no fue concedido. El sistema podría borrar los datos de este dispositivo; conserva tu clave respaldada.'
+    } catch (reason) {
+      return `No se pudo solicitar almacenamiento persistente: ${readableError(reason)} Conserva tu clave respaldada.`
+    }
+  }
+
   function openView(nextView: AuthView) {
     setError('')
     setNotice('')
@@ -420,6 +443,8 @@ export function AuthScreen({
       saveEncryptedVault(newVault)
       setVault(newVault)
       setVaultError('')
+      const persistenceWarning = await requestStoragePersistenceWarning()
+      if (persistenceWarning) setNotice(persistenceWarning)
       setBackupDraft({ privateKey, password, displayName })
       setBackupCopied(false)
       setBackupDownloaded(false)
@@ -467,10 +492,14 @@ export function AuthScreen({
       }
 
       if (keepSessionOnDevice) {
+        const persistenceWarning = await requestStoragePersistenceWarning()
         try {
           await saveRememberedPrivateKey(pubkey, privateKey)
+          if (persistenceWarning) setNotice(persistenceWarning)
         } catch (reason) {
-          setNotice(`No se pudo habilitar el acceso en este dispositivo: ${readableError(reason)}`)
+          setNotice(
+            `No se pudo habilitar el acceso en este dispositivo: ${readableError(reason)}`,
+          )
         }
       }
       activateSession({
@@ -772,6 +801,8 @@ export function AuthScreen({
         saveEncryptedVault(newVault)
         setVault(newVault)
         setVaultError('')
+        const persistenceWarning = await requestStoragePersistenceWarning()
+        if (persistenceWarning) setNotice(persistenceWarning)
         setBackupDraft({ privateKey, password, displayName })
         setBackupCopied(false)
         setBackupDownloaded(false)
@@ -879,6 +910,11 @@ export function AuthScreen({
         <section className="auth-panel">
           {view === 'entry' && (
             <>
+              {standaloneWithoutSavedAccount && (
+                <p className="auth-notice" role="status">
+                  Esta app instalada no comparte la cuenta del navegador. Entra con tu clave respaldada.
+                </p>
+              )}
               {vault && (
                 <form className="auth-unlock" onSubmit={unlockAccount}>
                   <div className="auth-panel-icon">
@@ -929,7 +965,18 @@ export function AuthScreen({
                       {restoringSession ? 'Conectando…' : 'Desbloquear cuenta'}
                     </button>
                   ) : (
-                    <p className="auth-muted">Para continuar, desbloquea la copia cifrada de tu cuenta.</p>
+                    <>
+                      <p className="auth-alert" role="alert">
+                        No se encontró la copia cifrada de esta cuenta. Puedes volver a entrar con tu clave respaldada.
+                      </p>
+                      <button
+                        className="auth-button auth-secondary"
+                        onClick={() => openView('existing')}
+                        type="button"
+                      >
+                        Ya tengo una clave
+                      </button>
+                    </>
                   )}
                 </div>
               )}
@@ -938,17 +985,27 @@ export function AuthScreen({
               )}
               {sessionHint && !vault && !requireUnlock && error && (
                 <div className="auth-entry-options">
-                  <button
-                    className="auth-button auth-primary"
-                    disabled={restoringSession}
-                    onClick={() => {
-                      setError('')
-                      setRestoreRequested(true)
-                    }}
-                    type="button"
-                  >
-                    {restoringSession ? 'Conectando…' : 'Reintentar conexión guardada'}
-                  </button>
+                  {sessionHint.method === 'local' ? (
+                    <button
+                      className="auth-button auth-primary"
+                      onClick={() => openView('existing')}
+                      type="button"
+                    >
+                      Ya tengo una clave
+                    </button>
+                  ) : (
+                    <button
+                      className="auth-button auth-primary"
+                      disabled={restoringSession}
+                      onClick={() => {
+                        setError('')
+                        setRestoreRequested(true)
+                      }}
+                      type="button"
+                    >
+                      {restoringSession ? 'Conectando…' : 'Reintentar conexión guardada'}
+                    </button>
+                  )}
                   <button
                     className="auth-button auth-quiet"
                     onClick={() => openView('existing')}

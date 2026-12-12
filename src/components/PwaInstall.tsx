@@ -102,7 +102,7 @@ export function InstallAppButton() {
       isInAppBrowser()
         ? 'Abre Cuak en Safari o Chrome para instalarla.'
         : isIosSafari()
-          ? 'Toca Compartir y luego «Añadir a pantalla de inicio».'
+          ? 'Toca Compartir y luego «Añadir a pantalla de inicio». Después, abre Cuak desde el icono e inicia sesión o crea tu cuenta.'
           : 'Usa la opción «Instalar app» del menú de tu navegador.',
     )
   }
@@ -180,7 +180,7 @@ export function PwaInstallRecommendation({
             {isInAppBrowser()
               ? 'Abre Cuak en el navegador para instalarla.'
               : isIosSafari()
-                ? <><Share aria-hidden="true" size={16} /> Toca Compartir y luego «Añadir a pantalla de inicio».</>
+                ? <><Share aria-hidden="true" size={16} /> Toca Compartir y luego «Añadir a pantalla de inicio». Después, abre Cuak desde el icono e inicia sesión o crea tu cuenta.</>
                 : 'Usa la opción «Instalar app» del menú de tu navegador.'}
           </p>
         )}
