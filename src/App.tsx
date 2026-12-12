@@ -5,6 +5,7 @@ import { AuthScreen } from './components/AuthScreen'
 import { MobileHeader } from './components/MobileHeader'
 import { MobileNav } from './components/MobileNav'
 import { ComposerModalHost } from './components/ComposerModalHost'
+import { AppBackground } from './components/AppBackground'
 import { RightRail } from './components/RightRail'
 import { Sidebar } from './components/Sidebar'
 import { Home } from './pages/Home'
@@ -81,8 +82,12 @@ function AppLayout() {
         '--visual-viewport-height',
         `${viewport.height}px`,
       )
+        document.documentElement.style.setProperty(
+          '--visual-viewport-offset-top',
+          `${viewport.offsetTop}px`,
+        )
       setKeyboardVisible(
-        window.innerWidth <= 760 && window.innerHeight - viewport.height > 120,
+        window.innerWidth <= 768 && window.innerHeight - viewport.height > 120,
       )
     }
     updateViewport()
@@ -92,6 +97,7 @@ function AppLayout() {
       viewport.removeEventListener('resize', updateViewport)
       viewport.removeEventListener('scroll', updateViewport)
       document.documentElement.style.removeProperty('--visual-viewport-height')
+      document.documentElement.style.removeProperty('--visual-viewport-offset-top')
       setKeyboardVisible(false)
     }
   }, [])
@@ -214,73 +220,74 @@ function AppLayout() {
 
   return (
     <>
-      <a className="skip-link" href="#main-content">Saltar al contenido</a>
-      <RelayConnectionMonitor />
-      <div className="app-layout">
-        <Sidebar
-          onCompose={() => requestComposer({ kind: 'note' })}
-          unreadNotifications={notifications.unreadCount}
-          onLogin={() => {
-            setAuthMessage('')
-            useAuthStore.setState({ readOnly: false })
-          }}
-          onLogout={onLogout}
-        />
-        <main className="main-column" id="main-content">
-          <MobileHeader
+      <AppBackground active={Boolean(composerIntent)}>
+        <a className="skip-link" href="#main-content">Saltar al contenido</a>
+        <RelayConnectionMonitor />
+        <div className="app-layout">
+          <Sidebar
+            onCompose={() => requestComposer({ kind: 'note' })}
+            unreadNotifications={notifications.unreadCount}
             onLogin={() => {
-              if (!session) useAuthStore.setState({ readOnly: false })
+              setAuthMessage('')
+              useAuthStore.setState({ readOnly: false })
             }}
+            onLogout={onLogout}
           />
-          <p className="trial-notice">
-            Versión de prueba · <FeedbackLink />
-          </p>
-          {session && !session.backupConfirmed && (
-            <div className="backup-reminder" role="alert">
-              <LockKeyhole aria-hidden="true" size={17} />
-              <span>Aún no confirmaste que guardaste una copia de tu llave.</span>
-              <button onClick={onLogout} type="button">Revisar respaldo</button>
-            </div>
-          )}
-          {sessionError && <p className="session-error" role="alert">{sessionError}</p>}
-          <PwaStatus />
-          {refreshKey && <PageRefreshStatus pageKey={refreshKey} />}
-          <Suspense
-            fallback={<div className="route-loading" role="status">Cargando…</div>}
-          >
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/explorar" element={<Explore />} />
-              <Route
-                path="/notificaciones"
-                element={
-                  <NotificationsPage
-                    notifications={notifications}
-                    onLogin={() => useAuthStore.setState({ readOnly: false })}
-                  />
-                }
-              />
-              <Route path="/ajustes" element={<Settings />} />
-              <Route path="/reglas" element={<RulesPage />} />
-              <Route path="/privacidad" element={<PrivacyPage />} />
-              <Route path="/nota/:id" element={<Thread />} />
-              <Route path="/perfil" element={<ProfilePage />} />
-              <Route path="/perfil/:id" element={<ProfilePage />} />
-              <Route path="/perfil/:id/seguidores" element={<ConnectionsPage kind="followers" />} />
-              <Route path="/perfil/:id/siguiendo" element={<ConnectionsPage kind="following" />} />
-              <Route path="*" element={<Home />} />
-            </Routes>
-          </Suspense>
-          <footer className="app-content-footer">
-            <Link to="/reglas">Reglas y reportes</Link>
-            <span aria-hidden="true"> · </span>
-            <Link to="/privacidad">Privacidad</Link>
-          </footer>
-        </main>
-        <RightRail />
-      </div>
-      <MobileNav unreadNotifications={notifications.unreadCount} />
-      {shouldShowMobileComposeButton(pathname, Boolean(composerIntent), keyboardVisible) && (
+          <main className="main-column" id="main-content">
+            <MobileHeader
+              onLogin={() => {
+                if (!session) useAuthStore.setState({ readOnly: false })
+              }}
+            />
+            <p className="trial-notice">
+              Versión de prueba · <FeedbackLink />
+            </p>
+            {session && !session.backupConfirmed && (
+              <div className="backup-reminder" role="alert">
+                <LockKeyhole aria-hidden="true" size={17} />
+                <span>Aún no confirmaste que guardaste una copia de tu llave.</span>
+                <button onClick={onLogout} type="button">Revisar respaldo</button>
+              </div>
+            )}
+            {sessionError && <p className="session-error" role="alert">{sessionError}</p>}
+            <PwaStatus />
+            {refreshKey && <PageRefreshStatus pageKey={refreshKey} />}
+            <Suspense
+              fallback={<div className="route-loading" role="status">Cargando…</div>}
+            >
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/explorar" element={<Explore />} />
+                <Route
+                  path="/notificaciones"
+                  element={
+                    <NotificationsPage
+                      notifications={notifications}
+                      onLogin={() => useAuthStore.setState({ readOnly: false })}
+                    />
+                  }
+                />
+                <Route path="/ajustes" element={<Settings />} />
+                <Route path="/reglas" element={<RulesPage />} />
+                <Route path="/privacidad" element={<PrivacyPage />} />
+                <Route path="/nota/:id" element={<Thread />} />
+                <Route path="/perfil" element={<ProfilePage />} />
+                <Route path="/perfil/:id" element={<ProfilePage />} />
+                <Route path="/perfil/:id/seguidores" element={<ConnectionsPage kind="followers" />} />
+                <Route path="/perfil/:id/siguiendo" element={<ConnectionsPage kind="following" />} />
+                <Route path="*" element={<Home />} />
+              </Routes>
+            </Suspense>
+            <footer className="app-content-footer">
+              <Link to="/reglas">Reglas y reportes</Link>
+              <span aria-hidden="true"> · </span>
+              <Link to="/privacidad">Privacidad</Link>
+            </footer>
+          </main>
+          <RightRail />
+        </div>
+        <MobileNav unreadNotifications={notifications.unreadCount} />
+        {shouldShowMobileComposeButton(pathname, Boolean(composerIntent), keyboardVisible) && (
           <button
             aria-label="Publicar"
             className="mobile-compose-button"
@@ -294,6 +301,7 @@ function AppLayout() {
             <Plus aria-hidden="true" size={26} strokeWidth={2} />
           </button>
         )}
+      </AppBackground>
       <ComposerModalHost onRequireAuth={requireAuth} />
       <span aria-live="polite" className="sr-only">
         {pageTitles[pathname] ? `Sección: ${pageTitles[pathname]}` : ''}

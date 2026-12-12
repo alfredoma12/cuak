@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { decode, neventEncode, npubEncode } from 'nostr-tools/nip19'
 import type { Event, EventTemplate, VerifiedEvent } from 'nostr-tools/pure'
 import { Image, X } from 'lucide-react'
@@ -116,6 +116,7 @@ export function PostComposer({
   onClose,
   onRequireAuth,
   onFocusChange,
+  onAttachmentsChange,
 }: {
   intent: ComposerIntent
   modal?: boolean
@@ -123,6 +124,7 @@ export function PostComposer({
   onClose?: (afterPublish?: boolean) => void
   onRequireAuth: () => void
   onFocusChange?: (focused: boolean) => void
+  onAttachmentsChange?: (hasAttachments: boolean) => void
 }) {
   const queryClient = useQueryClient()
   const session = useAuthStore((state) => state.session)
@@ -152,6 +154,9 @@ export function PostComposer({
         : '',
     [intent, relays],
   )
+  useEffect(() => {
+    onAttachmentsChange?.(uploads.postItems.length > 0)
+  }, [onAttachmentsChange, uploads.postItems.length])
   const contentWithoutImages =
     intent.kind === 'quote'
       ? `${draft}${draft ? '\n\n' : ''}${quoteUri}`
@@ -396,7 +401,14 @@ export function PostComposer({
                 ? 'Citar'
                 : 'Publicar'}
           </strong>
-          <span />
+          <span className="composer-modal-heading-spacer" />
+          <button
+            className="button-primary composer-modal-publish"
+            disabled={!content.trim() || remaining < 0 || busy || uploads.isBusy || uploads.hasIncomplete}
+            type="submit"
+          >
+            {uploads.isBusy ? 'Subiendo…' : busy ? 'Publicando…' : 'Publicar'}
+          </button>
         </div>
       )}
       {intent.kind !== 'note' && (
