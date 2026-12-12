@@ -9,6 +9,7 @@ import {
   type CuakBlocklistEntry,
 } from '../../config/moderation'
 import type { SensitiveContentMode } from '../../store/moderationStore'
+import { isOfficialAccount } from '../../config/official'
 
 export type ModerationReason =
   | 'cuak_rules'
@@ -33,6 +34,7 @@ export type ProfilePresence = 'present' | 'missing' | 'unknown'
 
 export interface ModerationContext {
   pubkey?: string
+  viewedProfilePubkey?: string
   mutedPubkeys: ReadonlySet<string>
   blockedPubkeys: ReadonlySet<string>
   mutedWords: readonly string[]
@@ -93,6 +95,12 @@ export function evaluateModeration(event: Event, context: ModerationContext): Mo
 
   let decision: ModerationDecision = { action: 'show' }
   const author = event.pubkey.toLowerCase()
+  const spamExempt =
+    !context.followingLoaded ||
+    author === context.pubkey?.toLowerCase() ||
+    author === context.viewedProfilePubkey?.toLowerCase() ||
+    context.followingPubkeys.has(author) ||
+    isOfficialAccount(author)
 
   if (isBlocklisted(event, context.blocklist ?? CUAK_BLOCKLIST)) {
     decision = { action: 'hide', reason: 'cuak_rules' }
@@ -119,14 +127,16 @@ export function evaluateModeration(event: Event, context: ModerationContext): Mo
         decision = { action: 'hide', reason: 'muted_hashtag' }
       } else if (context.hideUnreadableContent && isGarbageContent(event.content)) {
         decision = { action: 'hide', reason: 'unreadable_content' }
-      } else if (hasExcessCountryHashtags(event)) {
+      } else if (!spamExempt && hasExcessCountryHashtags(event)) {
         decision = { action: 'hide', reason: 'country_hashtag_spam' }
       } else if (
+        !spamExempt &&
         context.hideHashtagSpam &&
         event.tags.filter((tag) => tag[0] === 't').length > MODERATION_SPAM_THRESHOLDS.hashtags
       ) {
         decision = { action: 'hide', reason: 'spam_hashtags' }
       } else if (
+        !spamExempt &&
         context.hideUnknownMentionSpam &&
         context.followingLoaded &&
         new Set(
@@ -143,6 +153,7 @@ export function evaluateModeration(event: Event, context: ModerationContext): Mo
       ) {
         decision = { action: 'hide', reason: 'spam_mentions' }
       } else if (
+        !spamExempt &&
         context.hideNoProfileSpam &&
         context.profilePresence === 'missing'
       ) {

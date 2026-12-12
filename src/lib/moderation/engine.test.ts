@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { evaluateModeration, getNeverFilteredCategories, type ModerationContext } from './engine'
 import type { Event } from 'nostr-tools'
+import { getOfficialPubkey } from '../../config/official'
 
 const author = 'a'.repeat(64)
 
@@ -70,13 +71,16 @@ describe('evaluateModeration', () => {
   it('aplica los filtros de spam opcionales', () => {
     const hashtags = Array.from({ length: 9 }, (_, index) => ['t', `tag${index}`])
     expect(evaluateModeration(event('muchas etiquetas', hashtags), context({
+      pubkey: 'f'.repeat(64),
       hideHashtagSpam: true,
     }))).toMatchObject({ action: 'hide', reason: 'spam_hashtags' })
     const mentions = Array.from({ length: 4 }, (_, index) => ['p', String(index).padStart(64, '0')])
     expect(evaluateModeration(event('menciones', mentions), context({
+      pubkey: 'f'.repeat(64),
       hideUnknownMentionSpam: true,
     }))).toMatchObject({ action: 'hide', reason: 'spam_mentions' })
     expect(evaluateModeration(event('sin perfil'), context({
+      pubkey: 'f'.repeat(64),
       hideNoProfileSpam: true,
       profilePresence: 'missing',
     }))).toMatchObject({ action: 'hide', reason: 'spam_no_profile' })
@@ -85,12 +89,92 @@ describe('evaluateModeration', () => {
   it('oculta notas etiquetadas con hashtags de más de tres países distintos', () => {
     expect(evaluateModeration(
       event('#chile #mexico #peru #argentina'),
-      context(),
+      context({ pubkey: 'f'.repeat(64) }),
     )).toMatchObject({ action: 'hide', reason: 'country_hashtag_spam' })
     expect(evaluateModeration(
       event('#chile #mexico #peru'),
-      context(),
+      context({ pubkey: 'f'.repeat(64) }),
     ).action).toBe('show')
+  })
+
+  it('no aplica spam al autor, al perfil visto, a seguidos ni a la cuenta oficial', () => {
+    const countries = event('#chile #mexico #peru #argentina #colombia #brasil', [
+      ['t', 'chile'],
+      ['t', 'mexico'],
+      ['t', 'peru'],
+      ['t', 'argentina'],
+      ['t', 'colombia'],
+      ['t', 'brasil'],
+    ])
+    const official = getOfficialPubkey()
+    expect(official).toBeTruthy()
+    expect(evaluateModeration(countries, context())).toEqual({ action: 'show' })
+    expect(evaluateModeration(countries, context({
+      pubkey: 'f'.repeat(64),
+      viewedProfilePubkey: author,
+    }))).toEqual({ action: 'show' })
+    expect(evaluateModeration(
+      { ...countries, pubkey: official ?? '' },
+      context({ pubkey: 'f'.repeat(64) }),
+    )).toEqual({ action: 'show' })
+    expect(evaluateModeration(countries, context({
+      pubkey: 'f'.repeat(64),
+      followingPubkeys: new Set([author]),
+      hideHashtagSpam: true,
+      hideUnknownMentionSpam: true,
+      hideNoProfileSpam: true,
+      profilePresence: 'missing',
+    }))).toEqual({ action: 'show' })
+  })
+
+  it('no aplica spam a notas propias sin perfil, pero conserva bloqueos y silenciados', () => {
+    const hashtags = Array.from({ length: 9 }, (_, index) => ['t', `tag${index}`])
+    const mentions = Array.from({ length: 4 }, (_, index) => [
+      'p',
+      String(index).padStart(64, '0'),
+    ])
+    expect(evaluateModeration(event('sin kind 0'), context({
+      hideNoProfileSpam: true,
+      profilePresence: 'missing',
+    }))).toEqual({ action: 'show' })
+    expect(evaluateModeration(event('muchas etiquetas', hashtags), context({
+      hideHashtagSpam: true,
+    }))).toEqual({ action: 'show' })
+    expect(evaluateModeration(event('muchas menciones', mentions), context({
+      hideUnknownMentionSpam: true,
+    }))).toEqual({ action: 'show' })
+    expect(evaluateModeration(event('sin perfil'), context({
+      blockedPubkeys: new Set([author]),
+      hideNoProfileSpam: true,
+      profilePresence: 'missing',
+    }))).toMatchObject({ action: 'hide', reason: 'blocked_user' })
+    expect(evaluateModeration(event('sin perfil'), context({
+      mutedPubkeys: new Set([author]),
+      hideNoProfileSpam: true,
+      profilePresence: 'missing',
+    }))).toMatchObject({ action: 'hide', reason: 'muted_user' })
+  })
+
+  it('no oculta una nota de seis países en perfiles propios/oficiales, sí alerta a desconocidos', () => {
+    const sixCountryNote = event('nota de países', [
+      ['t', 'chile'],
+      ['t', 'mexico'],
+      ['t', 'peru'],
+      ['t', 'argentina'],
+      ['t', 'colombia'],
+      ['t', 'brasil'],
+    ])
+    const official = getOfficialPubkey()
+    expect(official).toBeTruthy()
+    expect(evaluateModeration(sixCountryNote, context())).toEqual({ action: 'show' })
+    expect(evaluateModeration(
+      { ...sixCountryNote, pubkey: official ?? '' },
+      context({ pubkey: 'f'.repeat(64), viewedProfilePubkey: official ?? undefined }),
+    )).toEqual({ action: 'show' })
+    expect(evaluateModeration(sixCountryNote, context({
+      pubkey: 'f'.repeat(64),
+      hideHashtagSpam: true,
+    }))).toMatchObject({ action: 'hide', reason: 'country_hashtag_spam' })
   })
 
   it('avisa de contenido sensible y oculta entradas de la blocklist sin exponer texto', () => {

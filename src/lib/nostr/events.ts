@@ -7,6 +7,9 @@ import {
   isRootPost,
   isValidSignedEvent,
 } from './validation'
+import { getLocalProfileEvents } from './localProfileEvents'
+import { fetchRelayList } from './nip65'
+import { normalizePublicRelayUrl } from './relayUrl'
 
 export interface FeedPage {
   events: Event[]
@@ -27,6 +30,15 @@ export interface ThreadData {
   target: Event
   ancestors: Event[]
   replies: Event[]
+  missingAncestorIds?: string[]
+  partialError?: string
+}
+
+export interface ThreadFetchOptions {
+  relayHints?: string[]
+  authorPubkey?: string
+  notificationPubkey?: string
+  seedEvent?: Event
 }
 
 export function queryRelay(
@@ -44,11 +56,25 @@ export function queryRelay(
     let closeReasons: { url: string; reason: string }[] = []
     let receivedEose = false
     let settled = false
+    let received = 0
+    let rejectedSignature = 0
+    let rejectedValidity = 0
     let closer: ReturnType<typeof nostrPool.subscribeMany> | undefined
     const finish = (complete: () => void) => {
       if (settled) return
       settled = true
       signal?.removeEventListener('abort', onAbort)
+      if (import.meta.env.DEV) {
+        console.debug('[Cuak dev] Consulta Nostr', {
+          relays: [relay],
+          filter: describeFilter(filter),
+          received,
+          discarded: {
+            signature: rejectedSignature,
+            validity: rejectedValidity,
+          },
+        })
+      }
       complete()
     }
     const resolveAfterClose = () => {
@@ -82,7 +108,11 @@ export function queryRelay(
     closer = nostrPool.subscribeMany([relay], filter, {
       maxWait: RELAY_EOSE_TIMEOUT_MS,
       onevent(event) {
-        if (isCurrentAndVerified(event)) events.push(event)
+        received += 1
+        const failure = eventValidationFailure(event)
+        if (!failure) events.push(event)
+        else if (failure === 'signature') rejectedSignature += 1
+        else rejectedValidity += 1
       },
       oneose() {
         receivedEose = true
@@ -300,20 +330,41 @@ export async function fetchProfileFeedPage(
   tab: 'posts' | 'replies' | 'media' | 'likes',
   until?: number,
   signal?: AbortSignal,
+  additionalRelays: string[] = [],
 ): Promise<FeedPage> {
   if (relays.length === 0) throw new Error('Agrega al menos un relay en Ajustes.')
+  if (!/^[0-9a-f]{64}$/i.test(pubkey)) {
+    throw new Error('La clave pública del perfil no está en formato hexadecimal válido.')
+  }
+  const publicAdditionalRelays = additionalRelays.flatMap((relay) => {
+    const normalized = normalizePublicRelayUrl(relay)
+    return normalized ? [normalized] : []
+  }).slice(0, 5)
+  const profileRelays = [...new Set([...relays, ...publicAdditionalRelays])]
   const kinds = tab === 'posts' ? [1, 6] : tab === 'likes' ? [7] : [1]
-  const sourceEvents = await fetchEventsByFilter(
-    relays,
+  const { events: queriedEvents } = await fetchEventsByFilterQuorum(
+    profileRelays,
     {
       kinds,
       authors: [pubkey],
       limit: FEED_PAGE_SIZE,
       ...(until === undefined ? {} : { until }),
     },
+    2,
     signal,
   )
+  const matchingEvents = queriedEvents.filter((event) =>
+    event.pubkey.toLowerCase() === pubkey.toLowerCase() && kinds.includes(event.kind),
+  )
+  const sourceEvents = [...new Map([
+    ...matchingEvents,
+    ...getLocalProfileEvents(pubkey).filter((event) =>
+      until === undefined || event.created_at <= until,
+    ),
+  ].map((event) => [event.id, event])).values()]
+    .sort((a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id))
   const sourcePage = sourceEvents.slice(0, FEED_PAGE_SIZE)
+  const relayPage = matchingEvents.slice(0, FEED_PAGE_SIZE)
   let events: Event[]
 
   if (tab === 'likes') {
@@ -321,7 +372,7 @@ export async function fetchProfileFeedPage(
       .filter((event) => event.kind === 7 && event.content === '+')
       .map((event) => event.tags.find((tag) => tag[0] === 'e')?.[1])
       .filter((id): id is string => Boolean(id))
-    const referenced = await fetchEventsByIds(relays, likedIds, signal)
+    const referenced = await fetchEventsByIds(profileRelays, likedIds, signal)
     const byId = new Map(
       referenced.filter((event) => event.kind === 1).map((event) => [event.id, event]),
     )
@@ -334,9 +385,9 @@ export async function fetchProfileFeedPage(
       if (tab === 'posts') {
         return event.kind === 6
           ? isValidSignedEvent(event) && getEmbeddedRepost(event) !== null
-          : event.kind === 1 && isRootPost(event)
+          : event.kind === 1 && isProfileRootPost(event)
       }
-      if (tab === 'replies') return event.kind === 1 && !isRootPost(event)
+      if (tab === 'replies') return event.kind === 1 && isProfileReply(event)
       return event.kind === 1 && /https:\/\/[^\s<>"')]+?\.(?:jpe?g|png|webp|gif)(?:[?#][^\s<>"')]*)?/i.test(event.content)
     })
   }
@@ -344,13 +395,24 @@ export async function fetchProfileFeedPage(
   events = [...new Map(events.map((event) => [event.id, event])).values()]
     .sort((a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id))
     .slice(0, FEED_PAGE_SIZE)
-  const last = sourcePage.at(-1)
+  const last = relayPage.at(-1)
   return {
     events,
-    nextUntil: sourcePage.length >= FEED_PAGE_SIZE && last
+    nextUntil: matchingEvents.length >= FEED_PAGE_SIZE && last
       ? last.created_at - 1
       : undefined,
   }
+}
+
+export function isProfileReply(event: Event): boolean {
+  if (event.kind !== 1 || event.tags.some((tag) => tag[0] === 'q')) return false
+  const eTags = event.tags.filter((tag) => tag[0] === 'e' && tag[1])
+  if (eTags.some((tag) => tag[3] === 'root' || tag[3] === 'reply')) return true
+  return eTags.some((tag) => !tag[3])
+}
+
+export function isProfileRootPost(event: Event): boolean {
+  return event.kind === 1 && !isProfileReply(event)
 }
 
 export async function fetchLatestReplaceableEvent(
@@ -465,7 +527,7 @@ export async function fetchEventsByFilterQuorum(
   const respondedRelays = results.filter((result) => result.status === 'fulfilled').length
   if (respondedRelays < quorum) {
     throw new Error(
-      `Solo ${respondedRelays} relay(s) completaron la consulta; se necesitan ${quorum} respuestas EOSE. No se publicó ningún cambio. Reintenta.`,
+      `Solo ${respondedRelays} relay(s) completaron la consulta; se necesitan ${quorum} respuestas EOSE para alcanzar el quórum. Reintenta.`,
     )
   }
   const events = [...new Map(responded.map((event) => [event.id, event])).values()]
@@ -490,10 +552,60 @@ export async function fetchThread(
   relays: string[],
   eventId: string,
   signal?: AbortSignal,
+  options: ThreadFetchOptions = {},
 ): Promise<ThreadData> {
-  const [target] = await fetchEventsByIds(relays, [eventId], signal)
+  let targetRelays = [...new Set([
+    ...relays,
+    ...(options.relayHints ?? []).flatMap((relay) => {
+      const safeRelay = normalizePublicRelayUrl(relay)
+      return safeRelay ? [safeRelay] : []
+    }),
+  ])]
+  const knownAuthors = [...new Set([
+    options.authorPubkey ?? '',
+    options.notificationPubkey ?? '',
+  ].filter((pubkey) => /^[0-9a-f]{64}$/i.test(pubkey)))]
+  const knownAuthorLists = await Promise.allSettled(
+    knownAuthors.map((pubkey) => fetchRelayList(relays, pubkey, signal)),
+  )
+  const knownAuthorRelays = knownAuthorLists.flatMap((result) =>
+    result.status === 'fulfilled'
+      ? [...result.value.read, ...result.value.write].slice(0, 5)
+      : [],
+  )
+  targetRelays = [...new Set([...targetRelays, ...knownAuthorRelays])]
+  let target: Event | undefined
+  try {
+    const matches = await fetchEventsByIds(targetRelays, [eventId], signal)
+    target = matches.find((event) => event.id === eventId)
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    if (!options.seedEvent) throw error
+  }
+  if (!target && options.seedEvent?.id === eventId && isValidSignedEvent(options.seedEvent)) {
+    target = options.seedEvent
+  }
   if (!target || target.kind !== 1) {
-    throw new Error('No se encontró la nota solicitada.')
+    throw new Error('No se pudo cargar esta publicación todavía.')
+  }
+  const authors = [...new Set([...knownAuthors, target.pubkey])]
+  const authorLists = await Promise.allSettled(
+    authors.map((pubkey) => fetchRelayList(relays, pubkey, signal)),
+  )
+  const authorRelays = authorLists.flatMap((result) =>
+    result.status === 'fulfilled'
+      ? [...result.value.read, ...result.value.write].slice(0, 5)
+      : [],
+  )
+  targetRelays = [...new Set([...targetRelays, ...authorRelays])]
+  if (!options.seedEvent || target.id !== options.seedEvent.id) {
+    try {
+      const expandedEvents = await fetchEventsByIds(targetRelays, [eventId], signal)
+      const fromExpandedRelays = expandedEvents.find((event) => event.id === eventId)
+      if (fromExpandedRelays) target = fromExpandedRelays
+    } catch {
+      // The verified event already found remains usable while references are retried.
+    }
   }
 
   const eTags = target.tags.filter(
@@ -507,21 +619,34 @@ export async function fetchThread(
     .filter((id): id is string => Boolean(id) && id !== target.id)
   const replyFilter: Filter = {
     kinds: [1],
-    '#e': [target.id],
+    '#e': [...new Set([target.id, rootId].filter((id): id is string => Boolean(id)))],
     limit: 200,
   }
-  const [ancestors, replies] = await Promise.all([
-    fetchEventsByIds(relays, ancestorIds, signal),
-    fetchEventsByFilter(relays, replyFilter, signal),
+  const [ancestorResult, repliesResult] = await Promise.allSettled([
+    fetchEventsByIds(targetRelays, ancestorIds, signal),
+    fetchEventsByFilter(targetRelays, replyFilter, signal),
   ])
+  const ancestors = ancestorResult.status === 'fulfilled' ? ancestorResult.value : []
+  const replies = repliesResult.status === 'fulfilled' ? repliesResult.value : []
+  const foundAncestorIds = new Set(ancestors.map((event) => event.id))
+  const ancestorIdSet = new Set(ancestorIds)
   return {
     target,
     ancestors: ancestors.sort(
       (a, b) => a.created_at - b.created_at || a.id.localeCompare(b.id),
     ),
     replies: replies
-      .filter((event) => event.kind === 1 && getReplyTargetId(event) === target.id)
+      .filter((event) =>
+        event.kind === 1 &&
+        event.id !== target.id &&
+        !ancestorIdSet.has(event.id) &&
+        [target.id, rootId].includes(getReplyTargetId(event) ?? ''),
+      )
       .sort((a, b) => a.created_at - b.created_at || a.id.localeCompare(b.id)),
+    missingAncestorIds: ancestorIds.filter((id) => !foundAncestorIds.has(id)),
+    partialError: ancestorResult.status === 'rejected' || repliesResult.status === 'rejected'
+      ? 'No se pudo cargar todo el hilo todavía.'
+      : undefined,
   }
 }
 
@@ -690,11 +815,35 @@ function verifyProfileEvent(event: Event): boolean {
 }
 
 function isCurrentAndVerified(event: Event): boolean {
-  if (event.created_at > Math.floor(Date.now() / 1000) + 300) return false
+  return eventValidationFailure(event) === null
+}
+
+function eventValidationFailure(event: Event): 'signature' | 'validity' | null {
+  if (
+    !Number.isSafeInteger(event.created_at) ||
+    event.created_at < 0 ||
+    event.created_at > Math.floor(Date.now() / 1000) + 300
+  ) return 'validity'
   try {
-    return verifyEvent(event)
+    return verifyEvent(event) ? null : 'signature'
   } catch {
-    return false
+    return 'signature'
   }
+}
+
+function describeFilter(filter: Filter): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+  if (filter.kinds) result.kinds = filter.kinds
+  if (filter.limit !== undefined) result.limit = filter.limit
+  if (filter.until !== undefined) result.until = filter.until
+  if (filter.since !== undefined) result.since = filter.since
+  if (filter.authors) {
+    result.authorCount = filter.authors.length
+    result.authorEncoding = 'hex'
+  }
+  if (filter.ids) result.idCount = filter.ids.length
+  const tagFilters = Object.keys(filter).filter((key) => key.startsWith('#'))
+  if (tagFilters.length) result.tagFilters = tagFilters
+  return result
 }
 

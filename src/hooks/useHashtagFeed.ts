@@ -46,8 +46,8 @@ export function useHashtagFeed(value: string) {
     const allEvents = query.data?.pages.flatMap((page) => page.events) ?? []
     return sortAndDedupe(allEvents).slice(0, 200)
   }, [query.data])
-  const events = useModerationFilter(rawEvents)
-  const visibleLiveEvents = useModerationFilter(liveEvents)
+  const events = useModerationFilter(rawEvents, undefined, undefined, true)
+  const visibleLiveEvents = useModerationFilter(liveEvents, undefined, undefined, true)
 
   useEffect(() => {
     seenIds.current = new Set(rawEvents.map((event) => event.id))

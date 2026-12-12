@@ -7,7 +7,6 @@ import {
   subscribeToEventFilter,
   type FeedPage,
 } from './events'
-import { hasExcessCountryHashtags } from './countryTags'
 
 export async function fetchHashtagPage(
   relays: string[],
@@ -83,7 +82,6 @@ export async function fetchCountryHashtagPage(
     event.kind === 1 &&
     isDisplayableEvent(event) &&
     isRootPost(event) &&
-    !hasExcessCountryHashtags(event) &&
     event.tags.some((tag) =>
       tag[0] === 't' &&
       allowedTags.has((tag[1] ?? '').replace(/^#/, '').trim().toLowerCase()),
@@ -117,7 +115,6 @@ export function subscribeToLiveCountryHashtags(
         if (
           isDisplayableEvent(event) &&
           isRootPost(event) &&
-          !hasExcessCountryHashtags(event) &&
           event.tags.some((tag) =>
             tag[0] === 't' &&
             tagGroup.includes((tag[1] ?? '').replace(/^#/, '').trim().toLowerCase()),

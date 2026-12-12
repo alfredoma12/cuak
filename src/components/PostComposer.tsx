@@ -7,7 +7,8 @@ import { AuthenticationRequiredError, useNostrPublish } from '../hooks/useNostrP
 import { forgetLocallyPublishedEvent, markLocallyPublishedEvent } from '../hooks/useFeed'
 import { isRootPost } from '../lib/nostr/validation'
 import type { ThreadData } from '../lib/nostr/events'
-import { prependFeedEvents, removeFeedEvent } from '../lib/nostr/feedCache'
+import { prependFeedEvents, removeFeedEvent, updateProfileFeedCache } from '../lib/nostr/feedCache'
+import { saveLocalProfileEvent } from '../lib/nostr/localProfileEvents'
 import { PublishFailure } from '../lib/nostr/publish'
 import { useComposerStore, type ComposerIntent } from '../store/composerStore'
 import { useMentionStore } from '../store/mentionStore'
@@ -48,6 +49,9 @@ function updateOptimisticCaches(
     else forgetLocallyPublishedEvent(event.id)
     if (add) prependFeedEvents(queryClient, relays, [event])
     else removeFeedEvent(queryClient, relays, event.id)
+  }
+  if (event.kind === 1) {
+    updateProfileFeedCache(queryClient, relays, event.pubkey, event, add)
   }
 
   if (intent.kind === 'reply') {
@@ -241,11 +245,14 @@ export function PostComposer({
       Math.floor(Date.now() / 1000),
     )
     try {
-      await publish(template, {
+      const published = await publish(template, {
         onOptimistic: applyOptimistic,
         onRollback: rollbackOptimistic,
         onWarning: setNotice,
       })
+      if (!saveLocalProfileEvent(published)) {
+        setNotice('Publicación enviada. No se pudo guardar una copia local; se consultará desde los relays.')
+      }
       setDraft('')
       setSensitive(false)
       uploads.clear()
@@ -278,11 +285,14 @@ export function PostComposer({
     setError('')
     setNotice('')
     try {
-      await retry(failedEvent, {
+      const published = await retry(failedEvent, {
         onOptimistic: applyOptimistic,
         onRollback: rollbackOptimistic,
         onWarning: setNotice,
       })
+      if (!saveLocalProfileEvent(published)) {
+        setNotice('Publicación enviada. No se pudo guardar una copia local; se consultará desde los relays.')
+      }
       setFailedEvent(null)
       setDraft('')
       setSensitive(false)
@@ -397,6 +407,11 @@ export function PostComposer({
               )
             })}
           </div>
+        )}
+        {usedCountryCodes.size > 3 && (
+          <p className="settings-message" role="status">
+            Más de 3 países puede ocultar tu nota para otros usuarios
+          </p>
         )}
       </div>
     )

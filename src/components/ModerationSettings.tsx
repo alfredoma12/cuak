@@ -207,6 +207,12 @@ export function ModerationSettings() {
         <span>Ocultar notas de cuentas sin perfil publicado</span>
         <strong>{counters.spam_no_profile}</strong>
       </label>
+      <p className="settings-footnote">
+        Esta sesión: países {counters.country_hashtag_spam}, contenido ilegible {counters.unreadable_content},
+        blocklist {counters.cuak_rules}, bloqueados {counters.blocked_user}, silenciados {counters.muted_user},
+        palabras {counters.muted_word}, hashtags silenciados {counters.muted_hashtag},
+        contenido sensible {counters.sensitive_content}, medios desconocidos {counters.unknown_media}.
+      </p>
 
       <h3 className="moderation-subtitle">Cuentas y términos</h3>
       <form className="relay-add-form" onSubmit={addEntry}>

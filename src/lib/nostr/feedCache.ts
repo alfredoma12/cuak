@@ -67,6 +67,28 @@ export function mergeFeedEvents(current: FeedData, incoming: Event[]): FeedData 
   return repaginate(current, allEvents)
 }
 
+export function updateProfileFeedCache(
+  queryClient: QueryClient,
+  relays: string[],
+  pubkey: string,
+  event: Event,
+  add: boolean,
+) {
+  const tab = event.kind === 1 && event.tags.some((tag) =>
+    tag[0] === 'e' && tag[1] && (tag[3] === 'root' || tag[3] === 'reply' || !tag[3]),
+  ) && !event.tags.some((tag) => tag[0] === 'q')
+    ? 'replies'
+    : 'posts'
+  const queryKey = ['nostr-profile-feed', relays, pubkey, tab] as const
+  queryClient.setQueryData<FeedData>(queryKey, (current) => {
+    const data = current ?? { pages: [{ events: [], nextUntil: undefined }], pageParams: [undefined] }
+    const events = data.pages.flatMap((page) => page.events)
+      .filter((item) => add || item.id !== event.id)
+    if (add) events.push(event)
+    return repaginate(data, sortAndDedupe(events))
+  })
+}
+
 export function prependFeedEvents(
   queryClient: QueryClient,
   relays: string[],

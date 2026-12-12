@@ -43,13 +43,13 @@ export function useCountryHashtagFeed(tags: string[], enabled: boolean) {
       .slice(0, FEED_PAGE_SIZE * 6),
     [query.data],
   )
-  const events = useModerationFilter(rawEvents)
+  const events = useModerationFilter(rawEvents, undefined, undefined, true)
   const [liveEvents, setLiveEvents] = useState<Event[]>([])
   const [liveError, setLiveError] = useState('')
   const liveRef = useRef<Event[]>([])
   const liveIds = useRef(new Set<string>())
   const seenIds = useRef(new Set<string>())
-  const visibleLiveEvents = useModerationFilter(liveEvents)
+  const visibleLiveEvents = useModerationFilter(liveEvents, undefined, undefined, true)
   const tagsKey = normalizedTags.join('|')
 
   useEffect(() => {

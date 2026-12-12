@@ -30,6 +30,7 @@ export function normalizePublicRelayUrl(value: string): string | null {
     if (
       hostname === 'localhost' ||
       hostname.endsWith('.localhost') ||
+      !hostname.includes('.') ||
       hostname.endsWith('.local') ||
       hostname.endsWith('.internal') ||
       hostname.endsWith('.lan') ||

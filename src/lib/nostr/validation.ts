@@ -22,5 +22,9 @@ export function isDisplayableEvent(event: Event, now = Date.now()): boolean {
 }
 
 export function isRootPost(event: Event): boolean {
-  return !event.tags.some((tag) => tag[0] === 'e' && tag[3] !== 'mention')
+  if (event.tags.some((tag) => tag[0] === 'q')) return true
+  const eTags = event.tags.filter((tag) => tag[0] === 'e' && tag[1])
+  if (eTags.some((tag) => tag[3] === 'root' || tag[3] === 'reply')) return false
+  const unmarked = eTags.filter((tag) => !tag[3])
+  return unmarked.length === 0
 }

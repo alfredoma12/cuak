@@ -15,7 +15,10 @@ import {
 import { recordModerationDecision } from '../lib/moderation/stats'
 import { MODERATION_LIST_LIMITS } from '../config/moderation'
 
-export function useModerationContext(profilePresence: ProfilePresence = 'unknown') {
+export function useModerationContext(
+  profilePresence: ProfilePresence = 'unknown',
+  viewedProfilePubkey?: string,
+) {
   const session = useAuthStore((state) => state.session)
   const moderation = useModerationStore()
   const hideUnreadableContent = usePrivacyPreferenceStore(
@@ -31,6 +34,7 @@ export function useModerationContext(profilePresence: ProfilePresence = 'unknown
     const cacheKey = [
       moderation.revision,
       session?.pubkey ?? '',
+      viewedProfilePubkey ?? '',
       hideUnreadableContent,
       !session || contacts.isSuccess,
       [...followingPubkeys].sort().join(','),
@@ -38,6 +42,7 @@ export function useModerationContext(profilePresence: ProfilePresence = 'unknown
     ].join(':')
     return {
       pubkey: session?.pubkey,
+      viewedProfilePubkey,
       mutedPubkeys: new Set(
         moderation.mutedPubkeys.slice(0, MODERATION_LIST_LIMITS.entries)
           .map((pubkey) => pubkey.toLowerCase()),
@@ -80,14 +85,17 @@ export function useModerationContext(profilePresence: ProfilePresence = 'unknown
     moderation.sensitiveContentMode,
     profilePresence,
     session?.pubkey,
+    viewedProfilePubkey,
   ])
 }
 
 export function useModerationFilter<T extends Event>(
   events: readonly T[],
   profilePresenceByPubkey?: Readonly<Record<string, ProfilePresence>>,
+  viewedProfilePubkey?: string,
+  keepHiddenNotes = false,
 ): T[] {
-  const baseContext = useModerationContext()
+  const baseContext = useModerationContext('unknown', viewedProfilePubkey)
   const checkProfilePresence = useModerationStore((state) => state.hideNoProfileSpam)
   const authorsToCheck = useMemo(
     () => checkProfilePresence
@@ -123,6 +131,18 @@ export function useModerationFilter<T extends Event>(
     for (const { event, decision } of evaluated) {
       recordModerationDecision(event.id, decision)
     }
+    if (import.meta.env.DEV) {
+      const discarded: Record<string, number> = {}
+      for (const { decision } of evaluated) {
+        if (decision.action === 'hide') {
+          discarded[decision.reason] = (discarded[decision.reason] ?? 0) + 1
+        }
+      }
+      console.debug('[Cuak dev] Moderación', {
+        received: events.length,
+        discarded,
+      })
+    }
   }, [evaluated])
 
   return useMemo(
@@ -130,18 +150,19 @@ export function useModerationFilter<T extends Event>(
       evaluated
         .filter(({ event, decision }) =>
           decision.action !== 'hide' ||
-          (decision.reason === 'cuak_rules' && [1, 6].includes(event.kind)),
+          (keepHiddenNotes && [1, 6].includes(event.kind)),
         )
         .map(({ event }) => event),
-    [evaluated],
+    [evaluated, keepHiddenNotes],
   )
 }
 
 export function useModerationDecision(
   event: Event,
   profilePresence: ProfilePresence = 'unknown',
+  viewedProfilePubkey?: string,
 ): ModerationDecision {
-  const context = useModerationContext(profilePresence)
+  const context = useModerationContext(profilePresence, viewedProfilePubkey)
   const decision = useMemo(
     () => evaluateModeration(event, context),
     [context, event],

@@ -74,8 +74,8 @@ export function useFeed(options: {
     () => sortAndDedupe(query.data?.pages.flatMap((page) => page.events) ?? []),
     [query.data],
   )
-  const events = useModerationFilter(rawEvents)
-  const visibleLiveEvents = useModerationFilter(liveEvents)
+  const events = useModerationFilter(rawEvents, undefined, undefined, true)
+  const visibleLiveEvents = useModerationFilter(liveEvents, undefined, undefined, true)
 
   useEffect(() => {
     seenIds.current = new Set(rawEvents.map((event) => event.id))

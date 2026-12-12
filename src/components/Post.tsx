@@ -148,6 +148,9 @@ export function Post({
   onDeleteOptimistic,
   onDeleteRollback,
   profilePresence = 'unknown',
+  viewedProfilePubkey,
+  threadNotificationPubkey,
+  threadNotificationCreatedAt,
   depth = 0,
 }: {
   event: Event
@@ -160,6 +163,9 @@ export function Post({
   onDeleteOptimistic?: (event: Event) => void
   onDeleteRollback?: (event: Event) => void
   profilePresence?: ProfilePresence
+  viewedProfilePubkey?: string
+  threadNotificationPubkey?: string
+  threadNotificationCreatedAt?: number
   depth?: number
 }) {
   const navigate = useNavigate()
@@ -172,10 +178,11 @@ export function Post({
   const { publish, retry } = useNostrPublish()
   const embeddedRepost = event.kind === 6 ? getEmbeddedRepost(event) : null
   const displayedEvent = embeddedRepost ?? event
-  const moderationDecision = useModerationDecision(event, profilePresence)
+  const moderationDecision = useModerationDecision(event, profilePresence, viewedProfilePubkey)
   const displayedModerationDecision = useModerationDecision(
     displayedEvent,
     displayedEvent.id === event.id ? profilePresence : 'unknown',
+    viewedProfilePubkey,
   )
   const displayedProfile =
     profiles[displayedEvent.pubkey] ??
@@ -195,6 +202,7 @@ export function Post({
   )
   const createdAt = new Date(displayedEvent.created_at * 1000).toISOString()
   const [showSensitivePost, setShowSensitivePost] = useState(false)
+  const [showModeratedPost, setShowModeratedPost] = useState(false)
   const [showSensitiveImages, setShowSensitiveImages] = useState(false)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   const [likeOverride, setLikeOverride] = useState<OptimisticEngagement | null>(null)
@@ -471,7 +479,14 @@ export function Post({
   }
 
   function openThread() {
-    navigate(`/nota/${displayedEvent.id}`)
+    navigate(`/nota/${displayedEvent.id}`, {
+      state: {
+        seedEvent: displayedEvent,
+        notificationPubkey: threadNotificationPubkey,
+        fromNotification: Boolean(threadNotificationPubkey),
+        notificationCreatedAt: threadNotificationCreatedAt,
+      },
+    })
   }
 
   function handleArticleClick(mouseEvent: MouseEvent<HTMLElement>) {
@@ -494,7 +509,33 @@ export function Post({
       </article>
     )
   }
-  if (hiddenByModeration) return null
+  if (hiddenByModeration && !showModeratedPost) {
+    const hiddenDecision = moderationDecisions.find(
+      (decision) => decision.action === 'hide',
+    )
+    const labels: Record<string, string> = {
+      blocked_user: 'cuenta bloqueada',
+      muted_user: 'cuenta silenciada',
+      muted_word: 'palabra silenciada',
+      muted_hashtag: 'hashtag silenciado',
+      unreadable_content: 'contenido ilegible',
+      spam_hashtags: 'demasiados hashtags',
+      spam_mentions: 'demasiadas menciones',
+      spam_no_profile: 'cuenta sin perfil',
+      country_hashtag_spam: 'más de tres países',
+    }
+    return (
+      <article className="post is-moderated-placeholder">
+        <p>
+          Oculta por {hiddenDecision?.action === 'hide'
+            ? labels[hiddenDecision.reason] ?? 'moderación'
+            : 'moderación'}.
+          {' '}
+          <button onClick={() => setShowModeratedPost(true)} type="button">Mostrar</button>
+        </p>
+      </article>
+    )
+  }
 
   return (
     <article

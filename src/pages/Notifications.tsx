@@ -115,10 +115,6 @@ export function NotificationsPage({
   }, [notifications.refreshFirstPage, pubkey])
   useRegisterPageRefresh(pubkey ? 'notifications' : null, refreshNotifications)
 
-  useEffect(() => {
-    notifications.markRead()
-  }, [notifications.markRead])
-
   const requestNextPage = useCallback((force = false) => {
     if (
       !notifications.hasNextPage ||
@@ -335,21 +331,33 @@ function NotificationRow({
         </div>
         <div className="notification-copy">
           <p>{activityCopy(entry, profiles)}</p>
-          {target ? (
+          {target && (
             <Post
               depth={1}
               engagements={engagements[target.id]}
               event={target}
-              interactive={false}
               onRequireAuth={onRequireAuth}
               profile={profiles[target.pubkey]}
               profilePresence={profilePresenceByPubkey[target.pubkey] ?? 'unknown'}
               profiles={profiles}
               referencedEvents={referencedEvents}
+              threadNotificationPubkey={firstEvent?.pubkey}
+              threadNotificationCreatedAt={entry.createdAt * 1000}
             />
-          ) : (
-            <Link className="notification-target-link" to={`/nota/${entry.targetId}`}>Ver la publicación</Link>
           )}
+          <Link
+            className="notification-target-link"
+            state={{
+              seedEvent: target,
+              authorPubkey: target?.pubkey ?? entry.events[0]?.tags.find((tag) => tag[0] === 'p')?.[1],
+              notificationPubkey: firstEvent?.pubkey,
+              fromNotification: true,
+              notificationCreatedAt: entry.createdAt * 1000,
+            }}
+            to={`/nota/${entry.targetId}`}
+          >
+            Ver la publicación
+          </Link>
           <span>{firstEvent ? new Date(entry.createdAt * 1000).toLocaleDateString('es') : ''}</span>
         </div>
       </article>
@@ -373,13 +381,26 @@ function NotificationRow({
         <Post
           engagements={engagements[entry.event.id]}
           event={entry.event}
-          interactive={false}
           onRequireAuth={onRequireAuth}
           profile={profiles[actor]}
           profilePresence={profilePresenceByPubkey[actor] ?? 'unknown'}
           profiles={profiles}
           referencedEvents={referencedEvents}
+          threadNotificationPubkey={actor}
+          threadNotificationCreatedAt={entry.createdAt * 1000}
         />
+        <Link
+          className="notification-target-link"
+          state={{
+            seedEvent: entry.event,
+            notificationPubkey: actor,
+            fromNotification: true,
+            notificationCreatedAt: entry.createdAt * 1000,
+          }}
+          to={`/nota/${entry.event.id}`}
+        >
+          Abrir publicación
+        </Link>
       </div>
     </article>
   )

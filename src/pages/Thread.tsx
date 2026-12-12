@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { Virtuoso } from 'react-virtuoso'
 import { useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, LoaderCircle, MessageCircle } from 'lucide-react'
@@ -14,11 +14,17 @@ import { useAuthStore } from '../store/authStore'
 import { getEmbeddedRepost } from '../lib/nostr/events'
 import { parse as parseNip27 } from 'nostr-tools/nip27'
 import { useModerationFilter } from '../hooks/useModeration'
+import type { ThreadNavigationContext } from '../hooks/useThread'
+import { useNotificationStore } from '../store/notificationStore'
 
 export function Thread() {
   const { id } = useParams<{ id: string }>()
+  const location = useLocation()
+  const navigationContext = (location.state ?? {}) as ThreadNavigationContext
+  const sessionPubkey = useAuthStore((state) => state.session?.pubkey)
+  const markRead = useNotificationStore((state) => state.markRead)
   const queryClient = useQueryClient()
-  const thread = useThread(id)
+  const thread = useThread(id, navigationContext)
   const [visibleRange, setVisibleRange] = useState({ startIndex: 0, endIndex: 5 })
   const [locallyDeleted, setLocallyDeleted] = useState<Set<string>>(new Set())
   const allThreadEvents = useMemo(
@@ -27,7 +33,7 @@ export function Thread() {
       : [],
     [thread.data],
   )
-  const moderatedThreadEvents = useModerationFilter(allThreadEvents)
+  const moderatedThreadEvents = useModerationFilter(allThreadEvents, undefined, undefined, true)
   const moderatedIds = useMemo(
     () => new Set(moderatedThreadEvents.map((event) => event.id)),
     [moderatedThreadEvents],
@@ -80,6 +86,21 @@ export function Thread() {
     () => Object.fromEntries((referencesQuery.data ?? []).map((event) => [event.id, event])),
     [referencesQuery.data],
   )
+  useEffect(() => {
+    if (
+      navigationContext.fromNotification &&
+      thread.data?.target.id &&
+      sessionPubkey
+    ) {
+      markRead(sessionPubkey, navigationContext.notificationCreatedAt)
+    }
+  }, [
+    markRead,
+    navigationContext.fromNotification,
+    navigationContext.notificationCreatedAt,
+    sessionPubkey,
+    thread.data?.target.id,
+  ])
 
   function hideDeleted(event: Event) {
     setLocallyDeleted((current) => new Set(current).add(event.id))
@@ -155,11 +176,11 @@ export function Thread() {
     )
   }
 
-  if (thread.isError || !thread.data) {
+  if (!thread.data) {
     return (
       <section aria-labelledby="thread-error" className="thread-state">
         <CircleAlert aria-hidden="true" size={22} />
-        <h1 id="thread-error">No se pudo cargar esta conversación</h1>
+        <h1 id="thread-error">No se pudo cargar esta publicación todavía</h1>
         <p>{thread.error instanceof Error ? thread.error.message : 'Inténtalo de nuevo.'}</p>
         <button
           className="feed-retry-button"
@@ -169,6 +190,13 @@ export function Thread() {
         >
           Reintentar
         </button>
+        <Link
+          className="feed-retry-button"
+          state={{ ...navigationContext, seedEvent: undefined, fromNotification: false }}
+          to={`/nota/${id}`}
+        >
+          Abrir hilo igualmente
+        </Link>
       </section>
     )
   }
@@ -180,6 +208,29 @@ export function Thread() {
       <header className="thread-header">
         <h1>Conversación</h1>
       </header>
+      {(thread.isError || thread.data.partialError || (thread.data.missingAncestorIds?.length ?? 0) > 0) && (
+        <section className="feed-state" role="status">
+          <p>No se pudo cargar esta publicación todavía</p>
+          <button
+            className="feed-retry-button"
+            disabled={thread.isFetching}
+            onClick={() => void thread.refetch()}
+            type="button"
+          >
+            Reintentar
+          </button>
+          <Link
+            className="feed-retry-button"
+            state={{
+              ...navigationContext,
+              seedEvent: thread.data.target,
+            }}
+            to={`/nota/${id}`}
+          >
+            Abrir hilo igualmente
+          </Link>
+        </section>
+      )}
       {ancestors.filter((event) => moderatedIds.has(event.id)).map((event) => (
         <Post key={event.id} {...postProps(event)} />
       ))}

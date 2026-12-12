@@ -146,7 +146,7 @@ function ProfileFeed({
       .filter((event) => !hiddenIds.has(event.id)),
     [feed.data, hiddenIds],
   )
-  const events = useModerationFilter(rawEvents)
+  const events = useModerationFilter(rawEvents, undefined, pubkey, true)
 
   const requestNext = useCallback((force = false) => {
     if (
@@ -237,10 +237,17 @@ function ProfileFeed({
   }
   if (events.length === 0) {
     return (
-      <section className="feed-state">
+      <section className="feed-state" role="status">
         <Radio aria-hidden="true" size={22} />
-        <h2>{tab === 'likes' ? 'No hay me gusta disponibles' : 'Todavía no hay publicaciones'}</h2>
-        <p>Los servidores consultados no devolvieron publicaciones para esta pestaña.</p>
+        <h2>No encontramos publicaciones en los servidores consultados</h2>
+        <button
+          className="feed-retry-button"
+          disabled={feed.isFetching}
+          onClick={() => void feed.refetch()}
+          type="button"
+        >
+          Reintentar
+        </button>
       </section>
     )
   }
@@ -261,6 +268,7 @@ function ProfileFeed({
             profilePresence={profilesQuery.profilePresenceByPubkey[event.pubkey] ?? 'unknown'}
             profiles={profiles}
             referencedEvents={referencedEvents}
+            viewedProfilePubkey={pubkey}
           />
         )}
         overscan={200}
