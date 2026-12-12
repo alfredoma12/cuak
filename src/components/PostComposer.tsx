@@ -14,7 +14,9 @@ import { useMentionStore } from '../store/mentionStore'
 import { useAuthStore } from '../store/authStore'
 import { useRelayStore } from '../store/relayStore'
 import { useImageUploads } from '../hooks/useImageUploads'
-import { Post } from './Post'
+import { Post, PostAvatar } from './Post'
+import { useProfiles } from '../hooks/useProfiles'
+import { useImagePreferenceStore } from '../store/imagePreferenceStore'
 import {
   COUNTRY_HASHTAGS,
   countryCodesInText,
@@ -128,6 +130,10 @@ export function PostComposer({
 }) {
   const queryClient = useQueryClient()
   const session = useAuthStore((state) => state.session)
+  const ownProfiles = useProfiles(session ? [session.pubkey] : [])
+  const loadExternalImagesAutomatically = useImagePreferenceStore(
+    (state) => state.loadExternalImagesAutomatically,
+  )
   const relays = useRelayStore((state) => state.readRelays)
   const draft = useComposerStore((state) => state.draft)
   const setDraft = useComposerStore((state) => state.setDraft)
@@ -326,6 +332,13 @@ export function PostComposer({
       usedCountryCodes.size === 0 || hasPrimaryTag(country.primary),
     )
   const hasCuakTag = /(^|[^\p{L}\p{N}_#])#cuak(?=$|[^\p{L}\p{N}_-])/iu.test(draft)
+  const ownProfile = session ? ownProfiles.data?.[session.pubkey] : undefined
+  const ownPicture = typeof ownProfile?.picture === 'string' ? ownProfile.picture : ''
+  const ownDisplayName =
+    (typeof ownProfile?.display_name === 'string' && ownProfile.display_name.trim()) ||
+    (typeof ownProfile?.name === 'string' && ownProfile.name.trim()) ||
+    session?.displayName ||
+    '?'
 
   function toggleCountryChip(primary: string) {
     const acknowledgementKey = 'cuak-country-hashtag-warning-v1'
@@ -346,6 +359,47 @@ export function PostComposer({
       }
     }
     setDraft(toggleCountryHashtag(draft, primary))
+  }
+
+  function renderCountryHashtagControls(compact = false) {
+    return (
+      <div
+        aria-label="Hashtags opcionales"
+        className={`country-hashtag-suggestions${compact ? ' is-compact' : ''}`}
+      >
+        <div className="country-hashtag-suggestion-heading">
+          <span>Añadir hashtag de país (opcional)</span>
+          <button
+            aria-label={`${hasCuakTag ? 'Quitar' : 'Añadir'} hashtag #cuak`}
+            aria-pressed={hasCuakTag}
+            className={`country-hashtag-chip${hasCuakTag ? ' is-selected' : ''}`}
+            onClick={() => setDraft(toggleCountryHashtag(draft, 'cuak'))}
+            type="button"
+          >
+            #cuak
+          </button>
+        </div>
+        {countryChips.length > 0 && (
+          <div aria-label="Hashtags de país disponibles" className="country-hashtag-chips">
+            {countryChips.map((country) => {
+              const selected = hasPrimaryTag(country.primary)
+              return (
+                <button
+                  aria-label={`${selected ? 'Quitar' : 'Añadir'} hashtag #${country.primary}`}
+                  aria-pressed={selected}
+                  className={`country-hashtag-chip${selected ? ' is-selected' : ''}`}
+                  key={country.code}
+                  onClick={() => toggleCountryChip(country.primary)}
+                  type="button"
+                >
+                  {country.name}
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    )
   }
 
   return (
@@ -423,9 +477,12 @@ export function PostComposer({
         </div>
       )}
       <div className="composer-editor">
-        <div aria-hidden="true" className="avatar composer-avatar">
-          {session?.displayName.slice(0, 1).toUpperCase() ?? '?'}
-        </div>
+        <PostAvatar
+          autoLoad={loadExternalImagesAutomatically}
+          className="avatar composer-avatar"
+          name={ownDisplayName}
+          picture={ownPicture}
+        />
         <div className="composer-content">
           <label className="sr-only" htmlFor={modal ? 'modal-composer-text' : 'inline-composer-text'}>
             ¿Qué está pasando?
@@ -471,39 +528,10 @@ export function PostComposer({
           {intent.kind === 'quote' && (
             <div className="quote-reference-note">Se añadirá la referencia verificable a esta nota.</div>
           )}
-          {intent.kind === 'note' && (
-            <div className="country-hashtag-suggestions">
-              <div className="country-hashtag-suggestion-heading">
-                <span>Añadir hashtag de país (opcional)</span>
-                <button
-                  aria-label={`${hasCuakTag ? 'Quitar' : 'Añadir'} hashtag #cuak`}
-                  aria-pressed={hasCuakTag}
-                  className={`country-hashtag-chip${hasCuakTag ? ' is-selected' : ''}`}
-                  onClick={() => setDraft(toggleCountryHashtag(draft, 'cuak'))}
-                  type="button"
-                >
-                  #cuak
-                </button>
-              </div>
-              {countryChips.length > 0 && (
-                <div aria-label="Hashtags de país disponibles" className="country-hashtag-chips">
-                  {countryChips.map((country) => {
-                    const selected = hasPrimaryTag(country.primary)
-                    return (
-                      <button
-                        aria-label={`${selected ? 'Quitar' : 'Añadir'} hashtag #${country.primary}`}
-                        aria-pressed={selected}
-                        className={`country-hashtag-chip${selected ? ' is-selected' : ''}`}
-                        key={country.code}
-                        onClick={() => toggleCountryChip(country.primary)}
-                        type="button"
-                      >
-                        {country.name}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
+          {intent.kind === 'note' && !modal && renderCountryHashtagControls()}
+          {intent.kind === 'note' && modal && (
+            <div className="composer-modal-country-desktop">
+              {renderCountryHashtagControls()}
             </div>
           )}
           {uploads.postItems.length > 0 && (
@@ -559,6 +587,11 @@ export function PostComposer({
             </div>
           )}
           <div className="composer-bottom">
+            {intent.kind === 'note' && modal && (
+              <div className="composer-modal-country-mobile">
+                {renderCountryHashtagControls(true)}
+              </div>
+            )}
             <div aria-label="Adjuntos" className="composer-tools">
               <button
                 aria-label="Añadir imágenes"

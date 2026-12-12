@@ -3060,6 +3060,10 @@ a:hover {
   display: block;
 }
 
+.composer-modal-country-mobile {
+  display: none;
+}
+
 .composer-modal-close {
   display: grid;
   width: 34px;
@@ -3337,7 +3341,7 @@ a:hover {
   font-size: 12px;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) {
   .post-composer {
     padding: 10px 13px 8px;
   }
@@ -3350,15 +3354,12 @@ a:hover {
     min-height: 0;
     flex: 1;
     overflow: hidden;
-    padding: 14px 16px 8px;
+    padding: 14px 16px 0;
   }
 
   .composer-modal-backdrop {
     z-index: 100;
     inset: 0;
-    top: var(--visual-viewport-offset-top, 0px);
-    bottom: auto;
-    height: var(--visual-viewport-height, 100dvh);
     align-items: stretch;
     overflow: hidden;
     padding: 0;
@@ -3408,8 +3409,8 @@ a:hover {
   }
 
   .composer-context {
-    max-height: 18dvh;
-    flex: 0 1 auto;
+    max-height: 16dvh;
+    flex: 0 0 auto;
     background: #000;
   }
 
@@ -3422,6 +3423,14 @@ a:hover {
     background: #000;
   }
 
+  .post-composer.is-modal-composer .composer-modal-heading {
+    flex: 0 0 auto;
+  }
+
+  .post-composer.is-modal-composer .composer-modal-country-desktop {
+    display: none;
+  }
+
   .post-composer.is-modal-composer .composer-content {
     display: flex;
     min-height: 0;
@@ -3430,36 +3439,92 @@ a:hover {
   }
 
   .post-composer.is-modal-composer .composer-content textarea {
-    min-height: 100px;
+    min-height: 0;
     max-height: none;
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    overflow-y: auto;
     resize: none;
   }
 
-  .post-composer.is-modal-composer .country-hashtag-suggestions,
   .post-composer.is-modal-composer .composer-attachments {
-    max-height: 24dvh;
+    max-height: 18dvh;
     flex: 0 0 auto;
     overflow: auto;
   }
 
-  .post-composer.is-modal-composer .country-hashtag-chips,
-  .post-composer.is-modal-composer .country-hashtag-suggestion-heading {
-    flex-wrap: nowrap;
+  .post-composer.is-modal-composer .composer-modal-country-mobile {
+    display: block;
+    min-width: 0;
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .post-composer.is-modal-composer .country-hashtag-suggestions.is-compact {
+    display: flex;
+    min-width: 0;
+    height: 29px;
+    min-height: 29px;
+    align-items: center;
+    gap: 0;
+    margin: 0;
     overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
     overscroll-behavior-x: contain;
   }
 
+  .post-composer.is-modal-composer .country-hashtag-suggestions.is-compact
+    .country-hashtag-suggestion-heading {
+    display: contents;
+  }
+
+  .post-composer.is-modal-composer .country-hashtag-suggestions.is-compact
+    .country-hashtag-suggestion-heading > span {
+    display: none;
+  }
+
+  .post-composer.is-modal-composer .country-hashtag-suggestions.is-compact
+    .country-hashtag-chips {
+    display: flex;
+    height: 29px;
+    flex: 0 0 auto;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .post-composer.is-modal-composer .country-hashtag-suggestions.is-compact
+    .country-hashtag-chip {
+    min-height: 27px;
+    flex: 0 0 auto;
+    padding: 0 8px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
   .post-composer.is-modal-composer .composer-bottom {
-    position: sticky;
+    position: relative;
     z-index: 3;
-    bottom: 0;
     order: 10;
     margin-top: auto;
     flex: 0 0 auto;
-    padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+    padding: 4px 0 calc(4px + env(safe-area-inset-bottom));
     background: #000;
     border-top: 1px solid var(--line);
+  }
+
+  .post-composer.is-modal-composer .composer-tools {
+    grid-column: 1;
+    grid-row: 2;
+    flex-wrap: nowrap;
+  }
+
+  .post-composer.is-modal-composer .composer-submit-group {
+    grid-column: 2;
+    grid-row: 2;
   }
 
   .post-composer.is-modal-composer .composer-shortcut {
@@ -3478,7 +3543,7 @@ a:hover {
     flex-direction: column;
     justify-content: center;
     padding: 28px;
-    background: rgb(0 0 0 / 92%);
+    background: #000;
   }
 
   .composer-close-confirm h2 {
@@ -3543,28 +3608,16 @@ a:hover {
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) {
   .composer-modal-backdrop.is-mobile-fullscreen {
     position: fixed;
     z-index: 100;
     inset: 0;
-    top: var(--visual-viewport-offset-top, 0px);
+    top: 0;
     bottom: auto;
-    height: var(--visual-viewport-height, 100dvh);
+    height: var(--composer-screen-height, 100dvh);
     padding: 0;
     background: #000;
-    animation: composer-enter 150ms ease-out;
-  }
-}
-
-@keyframes composer-enter {
-  from { transform: translateY(12px); }
-  to { transform: translateY(0); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .composer-modal-backdrop.is-mobile-fullscreen {
-    animation: none;
   }
 }
 

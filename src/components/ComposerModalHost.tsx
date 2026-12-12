@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useComposerStore } from '../store/composerStore'
 import { shouldConfirmComposerClose } from '../lib/navigation/composerClose'
+import {
+  isMobileComposerViewport,
+  updateComposerViewportVariables,
+} from '../lib/navigation/composerViewport'
 import { PostComposer } from './PostComposer'
 import { ComposerModalShell } from './ComposerModalShell'
 
@@ -36,7 +40,10 @@ export function ComposerModalHost({
 
   const requestClose = useCallback((afterPublish = false) => {
     if (shouldConfirmComposerClose(isDirty, afterPublish)) {
-      if (!window.matchMedia('(max-width: 768px)').matches) {
+      if (!isMobileComposerViewport(
+        window.innerWidth,
+        window.matchMedia('(pointer: coarse)').matches,
+      )) {
         if (window.confirm('¿Cerrar el compositor? Tu borrador se conservará para continuar después.')) {
           finishClose()
         }
@@ -53,20 +60,22 @@ export function ComposerModalHost({
     if (!intent) return
     setHasAttachments(false)
     setConfirmClose(false)
-    if (window.matchMedia('(max-width: 768px)').matches) {
-      document.documentElement.style.setProperty(
-        '--visual-viewport-height',
-        `${window.visualViewport?.height ?? window.innerHeight}px`,
-      )
-      document.documentElement.style.setProperty(
-        '--visual-viewport-offset-top',
-        `${window.visualViewport?.offsetTop ?? 0}px`,
+    const mobile = isMobileComposerViewport(
+      window.innerWidth,
+      window.matchMedia('(pointer: coarse)').matches,
+    )
+    if (mobile) {
+      updateComposerViewportVariables(
+        document.documentElement.style,
+        window.visualViewport ?? {
+          height: window.innerHeight,
+          offsetTop: 0,
+        },
       )
     }
     previousFocus.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null
-    const mobile = window.matchMedia('(max-width: 768px)').matches
     let scrollY = 0
     let previousBodyStyles: { position: string; top: string; width: string; overflow: string } | null = null
     if (mobile) {

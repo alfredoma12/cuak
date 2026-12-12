@@ -40,6 +40,8 @@ import {
   shouldShowMobileComposeButton,
 } from './lib/navigation/mobileComposer'
 import { useHomeFeedStore } from './store/homeFeedStore'
+import { useProfiles } from './hooks/useProfiles'
+import { updateComposerViewportVariables } from './lib/navigation/composerViewport'
 
 const pageTitles: Record<string, string> = {
   '/explorar': 'Explorar',
@@ -53,6 +55,7 @@ function AppLayout() {
   const homeTab = useHomeFeedStore((state) => state.activeTab)
   const refreshKey = getPageRefreshKey(pathname, homeTab)
   const session = useAuthStore((state) => state.session)
+  useProfiles(session ? [session.pubkey] : [])
   const configuredRelays = useRelayStore((state) => state.relays)
   const setUserRelayList = useRelayStore((state) => state.setUserRelayList)
   const clearUserRelayList = useRelayStore((state) => state.clearUserRelayList)
@@ -78,14 +81,7 @@ function AppLayout() {
     const viewport = window.visualViewport
     if (!viewport) return
     const updateViewport = () => {
-      document.documentElement.style.setProperty(
-        '--visual-viewport-height',
-        `${viewport.height}px`,
-      )
-        document.documentElement.style.setProperty(
-          '--visual-viewport-offset-top',
-          `${viewport.offsetTop}px`,
-        )
+      updateComposerViewportVariables(document.documentElement.style, viewport)
       setKeyboardVisible(
         window.innerWidth <= 768 && window.innerHeight - viewport.height > 120,
       )
@@ -98,6 +94,7 @@ function AppLayout() {
       viewport.removeEventListener('scroll', updateViewport)
       document.documentElement.style.removeProperty('--visual-viewport-height')
       document.documentElement.style.removeProperty('--visual-viewport-offset-top')
+      document.documentElement.style.removeProperty('--composer-screen-height')
       setKeyboardVisible(false)
     }
   }, [])

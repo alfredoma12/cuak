@@ -99,24 +99,29 @@ function ActionButton({
   )
 }
 
-function PostAvatar({
+export function PostAvatar({
   name,
   picture,
   autoLoad,
+  className = 'avatar post-avatar',
 }: {
   name: string
   picture: string
   autoLoad: boolean
+  className?: string
 }) {
   const [failed, setFailed] = useState(false)
   const imageUrl = safeHttpsUrl(picture)
+  useEffect(() => {
+    setFailed(false)
+  }, [autoLoad, imageUrl])
 
   if (imageUrl && autoLoad && !failed) {
     return (
       <img
         alt=""
         aria-hidden="true"
-        className="avatar post-avatar"
+        className={className}
         loading="lazy"
         onError={() => setFailed(true)}
         referrerPolicy="no-referrer"
@@ -126,7 +131,7 @@ function PostAvatar({
   }
 
   return (
-    <div aria-hidden="true" className="avatar post-avatar">
+    <div aria-hidden="true" className={className}>
       {name.slice(0, 1).toUpperCase()}
     </div>
   )
