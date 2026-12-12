@@ -497,6 +497,12 @@ a:hover {
   gap: 6px;
 }
 
+.composer-country-warning {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin: 0.35rem 0 0;
+}
+
 .country-hashtag-suggestion-heading {
   display: flex;
   align-items: center;

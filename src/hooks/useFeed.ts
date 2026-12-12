@@ -10,6 +10,7 @@ import {
 import { prependFeedEvents, resetInfiniteQueryToFirstPage } from '../lib/nostr/feedCache'
 import { useRelayStore } from '../store/relayStore'
 import { useModerationFilter } from './useModeration'
+import { useFilteredPageFill } from './useFilteredPageFill'
 
 const locallyPublishedIds = new Set<string>()
 
@@ -74,8 +75,16 @@ export function useFeed(options: {
     () => sortAndDedupe(query.data?.pages.flatMap((page) => page.events) ?? []),
     [query.data],
   )
-  const events = useModerationFilter(rawEvents, undefined, undefined, true)
-  const visibleLiveEvents = useModerationFilter(liveEvents, undefined, undefined, true)
+  const events = useModerationFilter(rawEvents)
+  const visibleLiveEvents = useModerationFilter(liveEvents)
+  const requestNextPage = useFilteredPageFill({
+    visibleCount: events.length,
+    pageCount: query.data?.pages.length ?? 0,
+    hasNextPage: query.hasNextPage,
+    isFetchingNextPage: query.isFetchingNextPage,
+    fetchNextPage: query.fetchNextPage,
+    resetKey: relayKey,
+  })
 
   useEffect(() => {
     seenIds.current = new Set(rawEvents.map((event) => event.id))
@@ -141,6 +150,7 @@ export function useFeed(options: {
 
   return {
     ...query,
+    fetchNextPage: requestNextPage,
     events,
     liveEvents: visibleLiveEvents,
     liveError,

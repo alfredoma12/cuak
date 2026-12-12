@@ -22,7 +22,11 @@ import { useAuthStore } from '../store/authStore'
 import { useComposerStore } from '../store/composerStore'
 import { useModerationDecision } from '../hooks/useModeration'
 import { ModerationMenu } from './ModerationMenu'
-import type { ProfilePresence } from '../lib/moderation/engine'
+import {
+  getModerationPresentation,
+  type ModerationSurface,
+  type ProfilePresence,
+} from '../lib/moderation/engine'
 import { renderNoteContent, type RenderedImage } from './NoteContent'
 import { shortPublicId } from '../lib/display/publicId'
 
@@ -151,6 +155,7 @@ export function Post({
   viewedProfilePubkey,
   threadNotificationPubkey,
   threadNotificationCreatedAt,
+  moderationSurface = 'feed',
   depth = 0,
 }: {
   event: Event
@@ -166,6 +171,7 @@ export function Post({
   viewedProfilePubkey?: string
   threadNotificationPubkey?: string
   threadNotificationCreatedAt?: number
+  moderationSurface?: ModerationSurface
   depth?: number
 }) {
   const navigate = useNavigate()
@@ -224,12 +230,21 @@ export function Post({
   const deleteTarget = event.kind === 6 ? event : displayedEvent
   const canDelete = Boolean(session && deleteTarget.pubkey === session.pubkey)
   const moderationDecisions = [moderationDecision, displayedModerationDecision]
-  const cuakRuleHidden = moderationDecisions.some(
-    (decision) => decision.action === 'hide' && decision.reason === 'cuak_rules',
+  const isOwnProfile = Boolean(
+    session &&
+    viewedProfilePubkey?.toLowerCase() === session.pubkey.toLowerCase(),
   )
-  const hiddenByModeration = moderationDecisions.some(
-    (decision) => decision.action === 'hide',
+  const presentations = moderationDecisions.map((decision) =>
+    getModerationPresentation(
+      decision,
+      moderationSurface,
+      isOwnProfile && displayedEvent.pubkey.toLowerCase() === session?.pubkey.toLowerCase(),
+    ),
   )
+  const cuakRuleHidden = presentations.includes('cuak-marker')
+  const ownUnreadable = presentations.includes('own-unreadable')
+  const hiddenByModeration = presentations.includes('marker')
+  const shouldDrop = presentations.includes('drop')
   const sensitiveDecision = moderationDecisions.find(
     (decision) => decision.action === 'warn' && decision.reason === 'sensitive_content',
   )
@@ -509,6 +524,14 @@ export function Post({
       </article>
     )
   }
+  if (shouldDrop) return null
+  if (ownUnreadable) {
+    return (
+      <article className="post is-moderated-placeholder">
+        <p>Esta nota no se muestra porque parece datos, no texto.</p>
+      </article>
+    )
+  }
   if (hiddenByModeration && !showModeratedPost) {
     const hiddenDecision = moderationDecisions.find(
       (decision) => decision.action === 'hide',
@@ -671,6 +694,7 @@ export function Post({
                 profile={profiles[quotedEvent.pubkey]}
                 profiles={profiles}
                 referencedEvents={referencedEvents}
+                moderationSurface={moderationSurface}
               />
             ) : (
               <span className="quoted-post-loading">Cargando la nota citada…</span>

@@ -15,6 +15,7 @@ import { groupNotifications, type NotificationEntry } from '../lib/nostr/notific
 import { useAuthStore } from '../store/authStore'
 import { shortPublicId } from '../lib/display/publicId'
 import { useRegisterPageRefresh } from '../hooks/usePageRefresh'
+import { useFilteredPageFill } from '../hooks/useFilteredPageFill'
 
 function displayText(profile: Record<string, unknown> | undefined, field: string) {
   const value = profile?.[field]
@@ -78,6 +79,14 @@ export function NotificationsPage({
     () => groupNotifications(notificationEvents),
     [notificationEvents],
   )
+  const requestFilteredPage = useFilteredPageFill({
+    visibleCount: entries.length,
+    pageCount,
+    hasNextPage: notifications.hasNextPage,
+    isFetchingNextPage: notifications.isFetchingNextPage,
+    fetchNextPage: notifications.fetchNextPage,
+    resetKey: `${pubkey ?? ''}|${filter}`,
+  })
   const visibleEntries = entries.slice(visibleRange.startIndex, visibleRange.endIndex + 1)
   const visiblePubkeys = [...new Set(visibleEntries.flatMap(actorPubkeys))]
   const profilesQuery = useProfiles(visiblePubkeys)
@@ -126,14 +135,14 @@ export function NotificationsPage({
     }
     pageFetchLocked.current = true
     lastRequestedPageCount.current = pageCount
-    void notifications.fetchNextPage().finally(() => {
+    void requestFilteredPage().finally(() => {
       pageFetchLocked.current = false
     })
   }, [
-    notifications.fetchNextPage,
     notifications.hasNextPage,
     notifications.isFetchingNextPage,
     pageCount,
+    requestFilteredPage,
   ])
 
   useEffect(() => {
@@ -241,7 +250,22 @@ export function NotificationsPage({
         <section className="feed-state">
           <h2>{filter === 'following' ? 'No hay notificaciones de las cuentas que sigues' : 'Aún no tienes notificaciones'}</h2>
           <p>Las menciones, respuestas, reacciones, reposts y avisos de contactos aparecerán aquí.</p>
+          {notifications.hasNextPage && (
+            <button
+              className="feed-retry-button"
+              disabled={notifications.isFetchingNextPage}
+              onClick={() => requestNextPage(true)}
+              type="button"
+            >
+              Cargar más notificaciones
+            </button>
+          )}
         </section>
+      )}
+      {entries.length === 0 && notifications.isFetchingNextPage && (
+        <div aria-label="Cargando más notificaciones" className="pagination-loading">
+          <LoaderCircle aria-hidden="true" size={18} />Cargando más notificaciones…
+        </div>
       )}
       {entries.length > 0 && (
         <section aria-label="Actividad reciente" className="virtual-post-list">
@@ -341,6 +365,7 @@ function NotificationRow({
               profilePresence={profilePresenceByPubkey[target.pubkey] ?? 'unknown'}
               profiles={profiles}
               referencedEvents={referencedEvents}
+              moderationSurface="notification"
               threadNotificationPubkey={firstEvent?.pubkey}
               threadNotificationCreatedAt={entry.createdAt * 1000}
             />
@@ -386,6 +411,7 @@ function NotificationRow({
           profilePresence={profilePresenceByPubkey[actor] ?? 'unknown'}
           profiles={profiles}
           referencedEvents={referencedEvents}
+          moderationSurface="notification"
           threadNotificationPubkey={actor}
           threadNotificationCreatedAt={entry.createdAt * 1000}
         />

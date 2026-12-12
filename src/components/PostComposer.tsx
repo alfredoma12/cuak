@@ -406,6 +406,11 @@ export function PostComposer({
                 </button>
               )
             })}
+            {usedCountryCodes.size > 3 && (
+              <p className="composer-country-warning" role="status">
+                Más de 3 países puede ocultar tu nota para otros usuarios
+              </p>
+            )}
           </div>
         )}
         {usedCountryCodes.size > 3 && (

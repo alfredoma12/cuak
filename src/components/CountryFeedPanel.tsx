@@ -146,7 +146,24 @@ export function CountryFeedPanel({
         </section>
       )}
       {feed.isSuccess && feed.events.length === 0 && (
-        <section className="feed-state"><h2>No hay notas con estos hashtags</h2></section>
+        <section className="feed-state">
+          <h2>No hay notas con estos hashtags</h2>
+          {feed.hasNextPage && (
+            <button
+              className="feed-retry-button"
+              disabled={feed.isFetchingNextPage}
+              onClick={() => loadNext(true)}
+              type="button"
+            >
+              Cargar más publicaciones
+            </button>
+          )}
+        </section>
+      )}
+      {feed.events.length === 0 && feed.isFetchingNextPage && (
+        <div aria-label="Cargando más publicaciones" className="pagination-loading">
+          <LoaderCircle aria-hidden="true" size={18} />Cargando más publicaciones…
+        </div>
       )}
       {feed.events.length > 0 && (
         <section className="virtual-post-list">

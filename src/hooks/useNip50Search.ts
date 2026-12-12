@@ -40,7 +40,7 @@ export function useNip50Search(query: string, resultKind: SearchResultKind) {
     gcTime: 5 * 60_000,
     retry: false,
   })
-  const moderatedEvents = useModerationFilter(search.data?.events ?? [], undefined, undefined, true)
+  const moderatedEvents = useModerationFilter(search.data?.events ?? [])
 
   return {
     ...search,

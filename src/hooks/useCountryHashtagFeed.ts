@@ -9,6 +9,7 @@ import {
 import { useRelayStore } from '../store/relayStore'
 import { useModerationFilter } from './useModeration'
 import { resetInfiniteQueryToFirstPage } from '../lib/nostr/feedCache'
+import { useFilteredPageFill } from './useFilteredPageFill'
 
 function sortAndDedupe(events: Event[]) {
   return [...new Map(events.map((event) => [event.id, event])).values()]
@@ -43,13 +44,21 @@ export function useCountryHashtagFeed(tags: string[], enabled: boolean) {
       .slice(0, FEED_PAGE_SIZE * 6),
     [query.data],
   )
-  const events = useModerationFilter(rawEvents, undefined, undefined, true)
+  const events = useModerationFilter(rawEvents)
+  const requestNextPage = useFilteredPageFill({
+    visibleCount: events.length,
+    pageCount: query.data?.pages.length ?? 0,
+    hasNextPage: query.hasNextPage,
+    isFetchingNextPage: query.isFetchingNextPage,
+    fetchNextPage: query.fetchNextPage,
+    resetKey: `${normalizedTags.join('|')}|${relays.join('|')}`,
+  })
   const [liveEvents, setLiveEvents] = useState<Event[]>([])
   const [liveError, setLiveError] = useState('')
   const liveRef = useRef<Event[]>([])
   const liveIds = useRef(new Set<string>())
   const seenIds = useRef(new Set<string>())
-  const visibleLiveEvents = useModerationFilter(liveEvents, undefined, undefined, true)
+  const visibleLiveEvents = useModerationFilter(liveEvents)
   const tagsKey = normalizedTags.join('|')
 
   useEffect(() => {
@@ -112,6 +121,7 @@ export function useCountryHashtagFeed(tags: string[], enabled: boolean) {
 
   return {
     ...query,
+    fetchNextPage: requestNextPage,
     events,
     liveEvents: visibleLiveEvents,
     liveError,

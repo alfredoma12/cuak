@@ -30,7 +30,48 @@ export type ModerationDecision =
   | { action: 'hide'; reason: ModerationReason }
   | { action: 'warn'; reason: 'sensitive_content' | 'unknown_media'; label: string }
 
+export type ModerationSurface = 'feed' | 'profile' | 'thread' | 'notification'
+export type ModerationPresentation = 'content' | 'drop' | 'marker' | 'cuak-marker' | 'own-unreadable'
+
 export type ProfilePresence = 'present' | 'missing' | 'unknown'
+
+export function getModerationPresentation(
+  decision: ModerationDecision,
+  surface: ModerationSurface,
+  isOwnProfile: boolean,
+): ModerationPresentation {
+  if (decision.action !== 'hide') return 'content'
+  if (decision.reason === 'unreadable_content') {
+    return surface === 'profile' && isOwnProfile ? 'own-unreadable' : 'drop'
+  }
+  if (decision.reason === 'cuak_rules') {
+    return surface === 'profile' || surface === 'thread' ? 'cuak-marker' : 'drop'
+  }
+  return surface === 'profile' || surface === 'thread' || surface === 'notification'
+    ? 'marker'
+    : 'drop'
+}
+
+export function filterModeratedEvents<T extends Event>(
+  evaluated: readonly { event: T; decision: ModerationDecision }[],
+  surface: ModerationSurface,
+  sessionPubkey?: string,
+  viewedProfilePubkey?: string,
+): T[] {
+  return evaluated
+    .filter(({ event, decision }) => {
+      const isOwnProfile = Boolean(
+        surface === 'profile' &&
+        sessionPubkey &&
+        viewedProfilePubkey?.toLowerCase() === sessionPubkey.toLowerCase() &&
+        event.pubkey.toLowerCase() === sessionPubkey.toLowerCase(),
+      )
+      const presentation = getModerationPresentation(decision, surface, isOwnProfile)
+      return presentation === 'content' ||
+        (presentation !== 'drop' && [1, 6].includes(event.kind))
+    })
+    .map(({ event }) => event)
+}
 
 export interface ModerationContext {
   pubkey?: string

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateModeration, getNeverFilteredCategories, type ModerationContext } from './engine'
+import {
+  evaluateModeration,
+  filterModeratedEvents,
+  getModerationPresentation,
+  getNeverFilteredCategories,
+  type ModerationContext,
+} from './engine'
 import type { Event } from 'nostr-tools'
 import { getOfficialPubkey } from '../../config/official'
 
@@ -43,6 +49,48 @@ function context(overrides: Partial<ModerationContext> = {}): ModerationContext 
 }
 
 describe('evaluateModeration', () => {
+  it('elimina contenido ilegible y conserva el marcador solo en el perfil propio', () => {
+    const unreadable = event('{"data":"hex"}')
+    const evaluated = [{
+      event: unreadable,
+      decision: { action: 'hide' as const, reason: 'unreadable_content' as const },
+    }]
+
+    expect(filterModeratedEvents(evaluated, 'feed', author)).toEqual([])
+    expect(filterModeratedEvents(evaluated, 'thread', author)).toEqual([])
+    expect(filterModeratedEvents(evaluated, 'profile', author, 'f'.repeat(64))).toEqual([])
+    expect(filterModeratedEvents(evaluated, 'profile', author, author)).toEqual([unreadable])
+    expect(getModerationPresentation(evaluated[0].decision, 'profile', true))
+      .toBe('own-unreadable')
+  })
+
+  it('oculta spam en feeds y deja un marcador solo al abrir el perfil o hilo', () => {
+    const spam = event('nota #chile #mexico #peru #argentina', [
+      ['t', 'chile'], ['t', 'mexico'], ['t', 'peru'], ['t', 'argentina'],
+    ])
+    const evaluated = [{
+      event: spam,
+      decision: { action: 'hide' as const, reason: 'country_hashtag_spam' as const },
+    }]
+
+    expect(filterModeratedEvents(evaluated, 'feed')).toEqual([])
+    expect(filterModeratedEvents(evaluated, 'profile', 'f'.repeat(64), author)).toEqual([spam])
+    expect(filterModeratedEvents(evaluated, 'thread')).toEqual([spam])
+    expect(getModerationPresentation(evaluated[0].decision, 'thread', false)).toBe('marker')
+  })
+
+  it('reserva el marcador de blocklist para perfil e hilo y conserva avisos CW', () => {
+    const blockedDecision = { action: 'hide' as const, reason: 'cuak_rules' as const }
+    const sensitive = event('contenido sensible', [['content-warning', 'aviso']])
+    const warning = evaluateModeration(sensitive, context())
+
+    expect(getModerationPresentation(blockedDecision, 'feed', false)).toBe('drop')
+    expect(getModerationPresentation(blockedDecision, 'notification', false)).toBe('drop')
+    expect(getModerationPresentation(blockedDecision, 'profile', false)).toBe('cuak-marker')
+    expect(getModerationPresentation(blockedDecision, 'thread', false)).toBe('cuak-marker')
+    expect(filterModeratedEvents([{ event: sensitive, decision: warning }], 'feed')).toEqual([sensitive])
+  })
+
   it('oculta autores silenciados y bloqueados', () => {
     expect(evaluateModeration(event('hola'), context({ mutedPubkeys: new Set([author]) }))).toEqual({
       action: 'hide',

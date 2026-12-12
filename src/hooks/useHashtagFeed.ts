@@ -9,6 +9,7 @@ import {
 } from '../lib/nostr/feedCache'
 import { useRelayStore } from '../store/relayStore'
 import { useModerationFilter } from './useModeration'
+import { useFilteredPageFill } from './useFilteredPageFill'
 
 function sortAndDedupe(events: Event[]): Event[] {
   const unique = new Map<string, Event>()
@@ -46,8 +47,16 @@ export function useHashtagFeed(value: string) {
     const allEvents = query.data?.pages.flatMap((page) => page.events) ?? []
     return sortAndDedupe(allEvents).slice(0, 200)
   }, [query.data])
-  const events = useModerationFilter(rawEvents, undefined, undefined, true)
-  const visibleLiveEvents = useModerationFilter(liveEvents, undefined, undefined, true)
+  const events = useModerationFilter(rawEvents)
+  const visibleLiveEvents = useModerationFilter(liveEvents)
+  const requestNextPage = useFilteredPageFill({
+    visibleCount: events.length,
+    pageCount: query.data?.pages.length ?? 0,
+    hasNextPage: query.hasNextPage,
+    isFetchingNextPage: query.isFetchingNextPage,
+    fetchNextPage: query.fetchNextPage,
+    resetKey: relayKey,
+  })
 
   useEffect(() => {
     seenIds.current = new Set(rawEvents.map((event) => event.id))
@@ -99,6 +108,7 @@ export function useHashtagFeed(value: string) {
 
   return {
     ...query,
+    fetchNextPage: requestNextPage,
     events,
     liveEvents: visibleLiveEvents,
     liveError,

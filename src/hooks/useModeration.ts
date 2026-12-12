@@ -8,8 +8,10 @@ import { useProfiles } from './useProfiles'
 import {
   evaluateModeration,
   evaluateAuthorModeration,
+  filterModeratedEvents,
   type ModerationContext,
   type ModerationDecision,
+  type ModerationSurface,
   type ProfilePresence,
 } from '../lib/moderation/engine'
 import { recordModerationDecision } from '../lib/moderation/stats'
@@ -93,7 +95,7 @@ export function useModerationFilter<T extends Event>(
   events: readonly T[],
   profilePresenceByPubkey?: Readonly<Record<string, ProfilePresence>>,
   viewedProfilePubkey?: string,
-  keepHiddenNotes = false,
+  surface: ModerationSurface = 'feed',
 ): T[] {
   const baseContext = useModerationContext('unknown', viewedProfilePubkey)
   const checkProfilePresence = useModerationStore((state) => state.hideNoProfileSpam)
@@ -146,14 +148,8 @@ export function useModerationFilter<T extends Event>(
   }, [evaluated])
 
   return useMemo(
-    () =>
-      evaluated
-        .filter(({ event, decision }) =>
-          decision.action !== 'hide' ||
-          (keepHiddenNotes && [1, 6].includes(event.kind)),
-        )
-        .map(({ event }) => event),
-    [evaluated, keepHiddenNotes],
+    () => filterModeratedEvents(evaluated, surface, baseContext.pubkey, viewedProfilePubkey),
+    [baseContext.pubkey, evaluated, surface, viewedProfilePubkey],
   )
 }
 

@@ -66,8 +66,8 @@ export function useNotifications(
     () => liveEvents.filter((event) => !isSuppressed(event.pubkey)),
     [isSuppressed, liveEvents],
   )
-  const events = useModerationFilter(rawEvents, undefined, undefined, true)
-  const visibleLiveEvents = useModerationFilter(unsuppressedLiveEvents, undefined, undefined, true)
+  const events = useModerationFilter(rawEvents, undefined, undefined, 'notification')
+  const visibleLiveEvents = useModerationFilter(unsuppressedLiveEvents, undefined, undefined, 'notification')
 
   useEffect(() => {
     seenIds.current = new Set(rawEvents.map((event) => event.id))

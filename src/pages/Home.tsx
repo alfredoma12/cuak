@@ -469,6 +469,16 @@ export function Home() {
           <Radio aria-hidden="true" size={22} />
           <h2 id="feed-empty-title">No hay publicaciones recientes</h2>
           <p>Los servidores respondieron, pero no encontraron publicaciones para mostrar.</p>
+          {feed.hasNextPage && (
+            <button
+              className="feed-retry-button"
+              disabled={feed.isFetchingNextPage}
+              onClick={() => requestNextPage(true)}
+              type="button"
+            >
+              Cargar más publicaciones
+            </button>
+          )}
           <button
             className="feed-retry-button"
             disabled={feed.isFetching}
@@ -478,6 +488,11 @@ export function Home() {
             Actualizar
           </button>
         </section>
+      )}
+      {showStandardFeed && feed.events.length === 0 && feed.isFetchingNextPage && (
+        <div aria-label="Cargando más publicaciones" className="pagination-loading">
+          <LoaderCircle aria-hidden="true" size={18} />Cargando más publicaciones…
+        </div>
       )}
 
       {showStandardFeed && feed.events.length > 0 && (

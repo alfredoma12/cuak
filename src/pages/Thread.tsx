@@ -33,7 +33,7 @@ export function Thread() {
       : [],
     [thread.data],
   )
-  const moderatedThreadEvents = useModerationFilter(allThreadEvents, undefined, undefined, true)
+  const moderatedThreadEvents = useModerationFilter(allThreadEvents, undefined, undefined, 'thread')
   const moderatedIds = useMemo(
     () => new Set(moderatedThreadEvents.map((event) => event.id)),
     [moderatedThreadEvents],
@@ -164,6 +164,7 @@ export function Thread() {
       profilePresence: profilesQuery.profilePresenceByPubkey[event.pubkey] ?? 'unknown',
       profiles,
       referencedEvents,
+      moderationSurface: 'thread' as const,
     }
   }
 

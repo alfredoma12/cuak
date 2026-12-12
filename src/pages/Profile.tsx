@@ -25,6 +25,7 @@ import { useRelayStore } from '../store/relayStore'
 import { useImageUploads } from '../hooks/useImageUploads'
 import type { ImagePurpose } from '../lib/media/types'
 import { useModerationFilter, useModeratedAuthor } from '../hooks/useModeration'
+import { useFilteredPageFill } from '../hooks/useFilteredPageFill'
 import { isOfficialAccount } from '../config/official'
 import { PublicIdCopy } from '../components/PublicIdCopy'
 import { useRegisterPageRefresh } from '../hooks/usePageRefresh'
@@ -146,7 +147,15 @@ function ProfileFeed({
       .filter((event) => !hiddenIds.has(event.id)),
     [feed.data, hiddenIds],
   )
-  const events = useModerationFilter(rawEvents, undefined, pubkey, true)
+  const events = useModerationFilter(rawEvents, undefined, pubkey, 'profile')
+  const requestFilteredPage = useFilteredPageFill({
+    visibleCount: events.length,
+    pageCount,
+    hasNextPage: feed.hasNextPage,
+    isFetchingNextPage: feed.isFetchingNextPage,
+    fetchNextPage: feed.fetchNextPage,
+    resetKey: `${pubkey}|${tab}`,
+  })
 
   const requestNext = useCallback((force = false) => {
     if (
@@ -157,11 +166,11 @@ function ProfileFeed({
     ) return
     locked.current = true
     lastRequested.current = pageCount
-    void feed.fetchNextPage().then(
+    void requestFilteredPage().then(
       () => { locked.current = false },
       () => { locked.current = false },
     )
-  }, [feed.fetchNextPage, feed.hasNextPage, feed.isFetchingNextPage, pageCount])
+  }, [feed.hasNextPage, feed.isFetchingNextPage, pageCount, requestFilteredPage])
 
   useEffect(() => {
     lastRequested.current = null
@@ -240,6 +249,16 @@ function ProfileFeed({
       <section className="feed-state" role="status">
         <Radio aria-hidden="true" size={22} />
         <h2>No encontramos publicaciones en los servidores consultados</h2>
+        {feed.hasNextPage && (
+          <button
+            className="feed-retry-button"
+            disabled={feed.isFetchingNextPage}
+            onClick={() => requestNext(true)}
+            type="button"
+          >
+            Cargar más publicaciones
+          </button>
+        )}
         <button
           className="feed-retry-button"
           disabled={feed.isFetching}
@@ -268,6 +287,7 @@ function ProfileFeed({
             profilePresence={profilesQuery.profilePresenceByPubkey[event.pubkey] ?? 'unknown'}
             profiles={profiles}
             referencedEvents={referencedEvents}
+            moderationSurface="profile"
             viewedProfilePubkey={pubkey}
           />
         )}
