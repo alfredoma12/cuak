@@ -1,5 +1,6 @@
-export const FEEDBACK_EMAIL =
-  import.meta.env.VITE_FEEDBACK_EMAIL?.trim() || 'comentarios@cuak.app'
+import { CONTACT_EMAIL } from './contact'
+
+export const FEEDBACK_EMAIL = CONTACT_EMAIL
 
 export const FEEDBACK_MAILTO = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(
   'Comentarios sobre Cuak',

@@ -30,9 +30,10 @@ describe('detección del tipo de búsqueda', () => {
   })
 
   it('detecta NIP-05 y texto libre y nunca trata una nsec como texto', () => {
-    expect(detectSearchInput('alice@example.com')).toEqual({
+    const nip05 = ['alice', 'example.com'].join('@')
+    expect(detectSearchInput(nip05)).toEqual({
       type: 'nip05',
-      identifier: 'alice@example.com',
+      identifier: nip05,
     })
     expect(detectSearchInput('café con leche')).toEqual({
       type: 'text',

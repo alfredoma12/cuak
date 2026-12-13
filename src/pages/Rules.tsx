@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom'
 import {
-  MODERATION_LEGAL_CONTACT,
   REPOSITORY_HISTORY_URL,
   CUAK_DEFAULT_RULE_CATEGORIES,
   CUAK_NEVER_FILTER_CATEGORIES,
   RULES_LAST_UPDATED_ES,
 } from '../config/moderation'
+import { CONTACT_EMAIL } from '../config/contact'
 
 export function RulesPage() {
   return (
@@ -45,8 +45,7 @@ export function RulesPage() {
         </p>
         <p>
           Para asuntos legales, escribe a{' '}
-          <a href={`mailto:${MODERATION_LEGAL_CONTACT}`}>{MODERATION_LEGAL_CONTACT}</a>.
-          Esta dirección debe configurarse para el despliegue oficial.
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
       </section>
       <section>

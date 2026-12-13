@@ -469,6 +469,13 @@ a:hover {
   scrollbar-width: thin;
 }
 
+.feed-tab-description {
+  margin: 0;
+  padding: 0 16px 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .feed-tab {
   position: relative;
   display: grid;

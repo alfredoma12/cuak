@@ -316,19 +316,20 @@ export function Explore() {
 
       {!rawTag && !hasTextSearch && detected?.type !== 'nip05' && (
         <>
-        <div aria-label="Feeds por hashtag de país" className="country-explore-tabs" role="tablist">
+        <div aria-label="Feeds disponibles" className="country-explore-tabs" role="tablist">
           <button
-            aria-label="Abrir feed Para ti"
+            aria-description="Notas de todo el mundo en cualquier idioma, sin filtro de país"
+            aria-label="Abrir feed Mundo"
             aria-selected={false}
             className="country-navigation-tab"
             onClick={() => {
-              setHomeFeedTab('forYou')
+              setHomeFeedTab('world')
               navigate('/')
             }}
             role="tab"
             type="button"
           >
-            Para ti
+            Mundo
           </button>
           <button
             aria-label="Abrir feed Siguiendo"

@@ -22,7 +22,6 @@ jobs:
       pages: write
       id-token: write
     env:
-      VITE_MODERATION_LEGAL_CONTACT: ${{ vars.MODERATION_LEGAL_CONTACT }}
       VITE_REPOSITORY_HISTORY_URL: ${{ vars.REPOSITORY_HISTORY_URL }}
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +30,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Configure deployment contact
+        if: vars.MODERATION_LEGAL_CONTACT != ''
+        env:
+          DEPLOYMENT_CONTACT: ${{ vars.MODERATION_LEGAL_CONTACT }}
+        run: |
+          node -e 'const fs=require("node:fs"); const value=process.env.DEPLOYMENT_CONTACT?.trim(); if (!value || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) process.exit(1); fs.appendFileSync(process.env.GITHUB_ENV, `VITE_MODERATION_LEGAL_CONTACT=${value}\n`);'
       - run: npm run typecheck
       - run: npm test
       - run: npm run audit:production

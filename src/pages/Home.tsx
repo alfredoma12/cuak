@@ -67,66 +67,66 @@ export function Home() {
     [activeTab, myCountry],
   )
   useEffect(() => {
-    if (activeTab === 'myCountry' && !myCountry) setActiveTab('forYou')
+    if (activeTab === 'myCountry' && !myCountry) setActiveTab('world')
   }, [activeTab, myCountry, setActiveTab])
   const followedTagFeed = useCountryHashtagFeed(
     followedHashtags,
-    activeTab === 'forYou' && followedHashtags.length > 0,
+    activeTab === 'world' && followedHashtags.length > 0,
   )
   const contacts = useContacts(session?.pubkey)
   const followingAuthors = useMemo(
     () => contacts.data?.pubkeys.slice(-500) ?? [],
     [contacts.data?.pubkeys],
   )
-  const forYouFeed = useFeed({
-    enabled: activeTab === 'forYou',
+  const worldFeed = useFeed({
+    enabled: activeTab === 'world',
   })
   const followingFeed = useFeed({
     authors: followingAuthors,
     enabled: activeTab === 'following' && Boolean(session) && !contacts.isPending && followingAuthors.length > 0,
     scope: 'following-feed',
   })
-  const combinedForYouEvents = useMemo(() => {
+  const combinedWorldEvents = useMemo(() => {
     const unique = new Map(
-      [...forYouFeed.events, ...(activeTab === 'forYou' ? followedTagFeed.events : [])]
+      [...worldFeed.events, ...(activeTab === 'world' ? followedTagFeed.events : [])]
         .map((event) => [event.id, event]),
     )
     return [...unique.values()].sort(
       (a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id),
     )
-  }, [activeTab, followedTagFeed.events, forYouFeed.events])
-  const combinedForYouLiveEvents = useMemo(() => {
+  }, [activeTab, followedTagFeed.events, worldFeed.events])
+  const combinedWorldLiveEvents = useMemo(() => {
     const unique = new Map(
-      [...forYouFeed.liveEvents, ...(activeTab === 'forYou' ? followedTagFeed.liveEvents : [])]
+      [...worldFeed.liveEvents, ...(activeTab === 'world' ? followedTagFeed.liveEvents : [])]
         .map((event) => [event.id, event]),
     )
     return [...unique.values()]
       .sort((a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id))
       .slice(0, MAX_LIVE_EVENTS)
-  }, [activeTab, followedTagFeed.liveEvents, forYouFeed.liveEvents])
+  }, [activeTab, followedTagFeed.liveEvents, worldFeed.liveEvents])
   const feed = activeTab === 'following'
     ? followingFeed
-    : activeTab === 'forYou'
+    : activeTab === 'world'
       ? {
-          ...forYouFeed,
-          events: combinedForYouEvents,
-          liveEvents: combinedForYouLiveEvents,
-          hasNextPage: forYouFeed.hasNextPage || followedTagFeed.hasNextPage,
+          ...worldFeed,
+          events: combinedWorldEvents,
+          liveEvents: combinedWorldLiveEvents,
+          hasNextPage: worldFeed.hasNextPage || followedTagFeed.hasNextPage,
           isFetchingNextPage:
-            forYouFeed.isFetchingNextPage || followedTagFeed.isFetchingNextPage,
+            worldFeed.isFetchingNextPage || followedTagFeed.isFetchingNextPage,
           isFetchNextPageError:
-            forYouFeed.isFetchNextPageError || followedTagFeed.isFetchNextPageError,
+            worldFeed.isFetchNextPageError || followedTagFeed.isFetchNextPageError,
           loadNewEvents: () => {
-            forYouFeed.loadNewEvents()
+            worldFeed.loadNewEvents()
             followedTagFeed.loadNewEvents()
           },
         }
-      : forYouFeed
-  const refreshForYou = useCallback(async () => {
-    const refreshes = [forYouFeed.refreshFirstPage()]
+      : worldFeed
+  const refreshWorld = useCallback(async () => {
+    const refreshes = [worldFeed.refreshFirstPage()]
     if (followedHashtags.length > 0) refreshes.push(followedTagFeed.refreshFirstPage())
     await Promise.all(refreshes)
-  }, [followedHashtags.length, followedTagFeed.refreshFirstPage, forYouFeed.refreshFirstPage])
+  }, [followedHashtags.length, followedTagFeed.refreshFirstPage, worldFeed.refreshFirstPage])
   const refreshFollowing = useCallback(async () => {
     if (!session) return
     if (followingAuthors.length === 0) {
@@ -136,7 +136,7 @@ export function Home() {
     }
     await followingFeed.refreshFirstPage()
   }, [contacts.refetch, followingAuthors.length, followingFeed.refreshFirstPage, session])
-  useRegisterPageRefresh('home:forYou', refreshForYou)
+  useRegisterPageRefresh('home:world', refreshWorld)
   useRegisterPageRefresh(session ? 'home:following' : null, refreshFollowing)
   const refreshActiveTab = (tab: typeof activeTab) => {
     if (activeTab === tab) {
@@ -147,7 +147,7 @@ export function Home() {
     setActiveTab(tab)
   }
   const showStandardFeed =
-    activeTab === 'forYou' ||
+    activeTab === 'world' ||
     (activeTab === 'following' && Boolean(session) && followingAuthors.length > 0)
   const listEnd = useRef<HTMLDivElement>(null)
   const pageFetchLocked = useRef(false)
@@ -156,14 +156,14 @@ export function Home() {
   const [visibleRange, setVisibleRange] = useState({ startIndex: 0, endIndex: 8 })
   const pageCount =
     (feed.data?.pages.length ?? 0) +
-    (activeTab === 'forYou' ? followedTagFeed.data?.pages.length ?? 0 : 0)
+    (activeTab === 'world' ? followedTagFeed.data?.pages.length ?? 0 : 0)
 
   const requestNextPage = useCallback((force = false) => {
-    const hasNextPage = activeTab === 'forYou'
-      ? forYouFeed.hasNextPage || followedTagFeed.hasNextPage
+    const hasNextPage = activeTab === 'world'
+      ? worldFeed.hasNextPage || followedTagFeed.hasNextPage
       : feed.hasNextPage
-    const isFetchingNextPage = activeTab === 'forYou'
-      ? forYouFeed.isFetchingNextPage || followedTagFeed.isFetchingNextPage
+    const isFetchingNextPage = activeTab === 'world'
+      ? worldFeed.isFetchingNextPage || followedTagFeed.isFetchingNextPage
       : feed.isFetchingNextPage
     if (
       !hasNextPage ||
@@ -177,8 +177,8 @@ export function Home() {
     pageFetchLocked.current = true
     lastRequestedPageCount.current = pageCount
     const requests: Promise<unknown>[] = []
-    if (activeTab === 'forYou') {
-      if (forYouFeed.hasNextPage) requests.push(forYouFeed.fetchNextPage())
+    if (activeTab === 'world') {
+      if (worldFeed.hasNextPage) requests.push(worldFeed.fetchNextPage())
       if (followedTagFeed.hasNextPage) requests.push(followedTagFeed.fetchNextPage())
     } else if (feed.hasNextPage) {
       requests.push(feed.fetchNextPage())
@@ -194,9 +194,9 @@ export function Home() {
     followedTagFeed.fetchNextPage,
     followedTagFeed.hasNextPage,
     followedTagFeed.isFetchingNextPage,
-    forYouFeed.fetchNextPage,
-    forYouFeed.hasNextPage,
-    forYouFeed.isFetchingNextPage,
+    worldFeed.fetchNextPage,
+    worldFeed.hasNextPage,
+    worldFeed.isFetchingNextPage,
     pageCount,
   ])
 
@@ -341,13 +341,14 @@ export function Home() {
         </div>
         <div aria-label="Tipo de feed" className="feed-tabs" role="tablist">
           <button
-            aria-selected={activeTab === 'forYou'}
-            className={`feed-tab${activeTab === 'forYou' ? ' is-selected' : ''}`}
-            onClick={() => refreshActiveTab('forYou')}
+            aria-description="Notas de todo el mundo en cualquier idioma, sin filtro de país"
+            aria-selected={activeTab === 'world'}
+            className={`feed-tab${activeTab === 'world' ? ' is-selected' : ''}`}
+            onClick={() => refreshActiveTab('world')}
             role="tab"
             type="button"
           >
-            Para ti
+            Mundo
           </button>
           <button
             aria-selected={activeTab === 'following'}
@@ -379,6 +380,11 @@ export function Home() {
             </button>
           )}
         </div>
+        {activeTab === 'world' && (
+          <p className="feed-tab-description">
+            Notas de todo el mundo en cualquier idioma, sin filtro de país.
+          </p>
+        )}
       </header>
       {(activeTab === 'latinAmerica' || activeTab === 'myCountry') && (
         <CountryFeedPanel
@@ -413,8 +419,8 @@ export function Home() {
       {activeTab === 'following' && session && contacts.data?.pubkeys.length === 0 && (
         <section className="feed-state">
           <h2>Aún no sigues a nadie</h2>
-          <p>Explora Para ti y sigue cuentas para ver sus publicaciones aquí.</p>
-          <button className="feed-retry-button" onClick={() => setActiveTab('forYou')} type="button">Explorar Para ti</button>
+          <p>Explora Mundo y sigue cuentas para ver sus publicaciones aquí.</p>
+          <button className="feed-retry-button" onClick={() => setActiveTab('world')} type="button">Explorar Mundo</button>
         </section>
       )}
       {showStandardFeed && feed.liveEvents.length > 0 && (

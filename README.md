@@ -16,7 +16,12 @@ personas y conversar. Puedes explorar sin cuenta o crear una Cuenta de Cuak.
 
 Usa «Enviar comentarios» dentro de la aplicación para abrir un correo nuevo.
 La aplicación no adjunta ni envía información personal automáticamente. Para
-cambiar la dirección, configura `VITE_FEEDBACK_EMAIL`.
+cambiar la dirección, configura `VITE_FEEDBACK_EMAIL` o
+`VITE_MODERATION_LEGAL_CONTACT`. El contacto predeterminado está definido en
+[`src/config/contact.ts`](./src/config/contact.ts).
+
+La pestaña **Mundo** reúne notas de todo el mundo, en cualquier idioma y sin
+filtro de país.
 
 ## Ejecutar en tu equipo
 
@@ -40,8 +45,9 @@ npm run preview
 
 1. En la configuración del repositorio, abre **Pages** y selecciona
    **GitHub Actions**.
-2. Configura la variable `MODERATION_LEGAL_CONTACT` con una dirección de correo
-   legal real. La compilación se detiene si falta o conserva el valor de ejemplo.
+2. Opcionalmente configura `VITE_MODERATION_LEGAL_CONTACT` o
+   `VITE_FEEDBACK_EMAIL` para cambiar el correo de contacto. La compilación se
+   detiene si el contacto configurado está vacío o no es válido.
 3. En **Settings > Pages > Custom domain**, configura `cuak.lat` y guarda.
    El archivo `public/CNAME` se incluye en cada despliegue. Configura los
    registros DNS del dominio para GitHub Pages según las instrucciones de GitHub.

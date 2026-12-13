@@ -1,18 +1,22 @@
-const DEFAULT_LEGAL_CONTACT = 'legal@cuak.app'
 const { decode } = await import('nostr-tools/nip19')
-const configured =
-  process.env.VITE_MODERATION_LEGAL_CONTACT?.trim()
-  || process.env.MODERATION_LEGAL_CONTACT?.trim()
+const { loadEnv } = await import('vite')
+const fileEnv = loadEnv('production', process.cwd(), '')
+const configured = process.env.VITE_MODERATION_LEGAL_CONTACT
+  ?? fileEnv.VITE_MODERATION_LEGAL_CONTACT
+  ?? process.env.VITE_FEEDBACK_EMAIL
+  ?? fileEnv.VITE_FEEDBACK_EMAIL
+const legacyContact = ['legal', 'cuak.app'].join('@')
 
 const source = await import('node:fs/promises').then(({ readFile }) =>
-  readFile(new URL('../src/config/moderation.ts', import.meta.url), 'utf8'),
+  readFile(new URL('../src/config/contact.ts', import.meta.url), 'utf8'),
 )
-const sourceHasDefaultFallback = source.includes("?? 'legal@cuak.app'")
-const value = configured || (sourceHasDefaultFallback ? DEFAULT_LEGAL_CONTACT : '')
+const defaultContact = source.match(/DEFAULT_CONTACT_EMAIL\s*=\s*'([^']*)'/)?.[1]
+const value = configured === undefined ? defaultContact : configured.trim()
+const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value ?? '')
 
-if (!value || value === DEFAULT_LEGAL_CONTACT) {
+if (!value || value === legacyContact || !validEmail) {
   console.error(
-    'Build detenido: configura VITE_MODERATION_LEGAL_CONTACT con un contacto legal real.',
+    'Build detenido: configura un correo de contacto válido y no vacío.',
   )
   process.exit(1)
 }

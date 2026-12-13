@@ -15,7 +15,7 @@ describe('actualización de navegación', () => {
   it('actualiza solo la pestaña solicitada', async () => {
     const called: string[] = []
     const unregister = [
-      ['home:forYou', 'forYou'],
+      ['home:world', 'world'],
       ['home:following', 'following'],
       ['home:latinAmerica', 'latinAmerica'],
       ['home:myCountry', 'myCountry'],

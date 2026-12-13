@@ -1,3 +1,5 @@
+import { CONTACT_EMAIL } from '../config/contact'
+
 export function PrivacyPage() {
   return (
     <article aria-labelledby="privacy-title" className="rules-page">
@@ -43,6 +45,13 @@ export function PrivacyPage() {
         <p>
           Cuak no incluye analítica ni rastreadores publicitarios. Los servicios
           externos pueden conservar sus propios registros según sus políticas.
+        </p>
+      </section>
+      <section>
+        <h2>Contacto</h2>
+        <p>
+          Para consultas sobre privacidad, escribe a{' '}
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
       </section>
     </article>

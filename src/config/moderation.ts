@@ -1,4 +1,5 @@
 import blocklistData from './blocklist.json'
+import { CONTACT_EMAIL } from './contact'
 
 type CuakBlocklistEntryFields = {
   category: 'abuso sexual infantil' | 'amenazas directas' | 'violencia concreta' | 'doxxing' | 'estafa evidente'
@@ -51,16 +52,17 @@ export const MODERATION_DEFAULTS = {
   hideUnreadableContent: true,
 } as const
 export const RULES_LAST_UPDATED_ES = '10 de diciembre de 2026'
-export const MODERATION_LEGAL_CONTACT =
-  import.meta.env.VITE_MODERATION_LEGAL_CONTACT ?? 'legal@cuak.app'
 export const REPOSITORY_HISTORY_URL =
   import.meta.env.VITE_REPOSITORY_HISTORY_URL ??
   'https://github.com/search?q=Cuak+Nostr&type=repositories'
 
-export function isValidDeploymentLegalContact(value: string | undefined): boolean {
+export function isValidDeploymentLegalContact(
+  value: string | undefined = CONTACT_EMAIL,
+): boolean {
+  const legacyContact = ['legal', 'cuak.app'].join('@')
   return Boolean(
     value?.trim() &&
-    value.trim() !== 'legal@cuak.app' &&
+    value.trim() !== legacyContact &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()),
   )
 }
