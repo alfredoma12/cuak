@@ -5,11 +5,18 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Event } from 'nostr-tools/pure'
 import { Thread } from './Thread'
+import { useImagePreferenceStore } from '../store/imagePreferenceStore'
 
 const { mockUseThread } = vi.hoisted(() => ({ mockUseThread: vi.fn() }))
 vi.mock('../hooks/useThread', () => ({ useThread: mockUseThread }))
 vi.mock('../hooks/useProfiles', () => ({
-  useProfiles: () => ({ data: {}, profilePresenceByPubkey: {} }),
+  useProfiles: (pubkeys: string[]) => ({
+    data: Object.fromEntries(pubkeys.map((pubkey) => [pubkey, {
+      display_name: 'Thread Author',
+      picture: 'https://images.example/thread.png',
+    }])),
+    profilePresenceByPubkey: {},
+  }),
 }))
 vi.mock('../hooks/useEngagements', () => ({
   useEngagements: () => ({ engagements: {} }),
@@ -20,9 +27,25 @@ vi.mock('../hooks/useReferencedEvents', () => ({
 vi.mock('../hooks/useModeration', () => ({
   useModerationFilter: (events: Event[]) => events,
 }))
-vi.mock('../components/Post', () => ({
-  Post: ({ event }: { event: Event }) => createElement('article', null, event.content),
-}))
+vi.mock('../components/Post', async () => {
+  const { Avatar } = await import('../components/Avatar')
+  const { getProfileDisplayName, getProfilePicture } =
+    await import('../lib/display/profileText')
+  const { createElement: create } = await import('react')
+  return {
+    Post: ({ event, profile }: { event: Event; profile?: Record<string, unknown> }) =>
+      createElement(
+        'article',
+        null,
+        create(Avatar, {
+          name: getProfileDisplayName(profile, event.pubkey),
+          picture: getProfilePicture(profile),
+        }),
+        getProfileDisplayName(profile, event.pubkey),
+        event.content,
+      ),
+  }
+})
 vi.mock('../store/authStore', () => ({
   useAuthStore: (selector: (state: { session?: undefined }) => unknown) =>
     selector({ session: undefined }),
@@ -70,5 +93,30 @@ describe('estado de hilo sin evento', () => {
     expect(html).toContain('No se pudo cargar esta publicación todavía')
     expect(html).toContain('Reintentar')
     expect(html).toContain('Abrir hilo igualmente')
+  })
+
+  it('muestra el perfil del autor en una publicación del hilo', () => {
+    const target: Event = {
+      id: 'a'.repeat(64),
+      pubkey: 'b'.repeat(64),
+      created_at: 20,
+      kind: 1,
+      tags: [],
+      content: 'Nota del hilo',
+      sig: '',
+    }
+    useImagePreferenceStore.setState({ loadExternalImagesAutomatically: true })
+    mockUseThread.mockReturnValue({
+      data: { target, ancestors: [], replies: [] },
+      isPending: false,
+      isError: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    })
+
+    const html = renderThread()
+
+    expect(html).toContain('Thread Author')
+    expect(html).toContain('src="https://images.example/thread.png"')
   })
 })

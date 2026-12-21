@@ -23,8 +23,16 @@ export type NotificationEntry =
       createdAt: number
     }
 
+export function sortAndDedupeNotificationEvents(events: Event[]): Event[] {
+  const unique = new Map<string, Event>()
+  for (const event of events) unique.set(event.id, event)
+  return [...unique.values()].sort(
+    (a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id),
+  )
+}
+
 export function groupNotifications(events: Event[]): NotificationEntry[] {
-  const unique = [...new Map(events.map((event) => [event.id, event])).values()]
+  const unique = sortAndDedupeNotificationEvents(events)
   const follows = new Map<string, Event>()
   const posts: NotificationEntry[] = []
   const activities = new Map<string, Map<string, Event>>()
@@ -95,4 +103,10 @@ export function groupNotifications(events: Event[]): NotificationEntry[] {
   return [...posts, ...groupedActivities, ...groupedFollows].sort(
     (a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id),
   )
+}
+
+export function countUnreadNotifications(events: Event[], lastReadAt: number): number {
+  return groupNotifications(sortAndDedupeNotificationEvents(events))
+    .filter((entry) => entry.createdAt * 1000 > lastReadAt)
+    .length
 }

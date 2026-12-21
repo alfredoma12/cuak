@@ -10,6 +10,7 @@ import {
 import { getLocalProfileEvents } from './localProfileEvents'
 import { fetchRelayList } from './nip65'
 import { normalizePublicRelayUrl } from './relayUrl'
+import { buildProfileRelayPlan } from './profileRelays'
 
 export interface FeedPage {
   events: Event[]
@@ -755,16 +756,44 @@ export async function fetchProfiles(
   pubkeys: string[],
   signal?: AbortSignal,
 ): Promise<Record<string, Record<string, unknown>>> {
-  const uniquePubkeys = [...new Set(pubkeys)]
+  const uniquePubkeys = [...new Set(pubkeys.map((pubkey) => pubkey.toLowerCase()))]
   if (uniquePubkeys.length === 0 || relays.length === 0) return {}
-  const results = await Promise.allSettled(
+  const requestedPubkeys = new Set(uniquePubkeys)
+  const relayLists = await Promise.allSettled(
     relays.map((relay) =>
       queryRelay(
         relay,
         {
-          kinds: [0],
+          kinds: [10002],
           authors: uniquePubkeys,
-          limit: Math.min(uniquePubkeys.length * 2, 200),
+          limit: Math.min(uniquePubkeys.length * 2, 500),
+        },
+        signal,
+      ),
+    ),
+  )
+  if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError')
+
+  const latestRelayLists = new Map<string, Event>()
+  for (const result of relayLists) {
+    if (result.status !== 'fulfilled') continue
+    for (const event of result.value) {
+      if (event.kind !== 10002 || !requestedPubkeys.has(event.pubkey)) continue
+      const previous = latestRelayLists.get(event.pubkey)
+      if (!previous || previous.created_at < event.created_at) {
+        latestRelayLists.set(event.pubkey, event)
+      }
+    }
+  }
+
+  const results = await Promise.allSettled(
+    [...buildProfileRelayPlan(relays, uniquePubkeys, latestRelayLists)].map(([relay, authors]) =>
+      queryRelay(
+        relay,
+        {
+          kinds: [0],
+          authors: [...authors],
+          limit: Math.min(authors.size * 2, 200),
         },
         signal,
       ),
@@ -778,6 +807,7 @@ export async function fetchProfiles(
     for (const event of result.value) {
       if (
         event.kind !== 0 ||
+        !requestedPubkeys.has(event.pubkey) ||
         !Number.isSafeInteger(event.created_at) ||
         event.created_at < 0 ||
         event.created_at > Math.floor(Date.now() / 1000) + 300 ||

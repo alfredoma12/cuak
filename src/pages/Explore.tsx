@@ -2,11 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, LoaderCircle, Radio } from 'lucide-react'
 import { shortPublicId } from '../lib/display/publicId'
+import {
+  getProfileDisplayName,
+  getProfilePicture,
+  sanitizeProfileName,
+} from '../lib/display/profileText'
 import { Virtuoso } from 'react-virtuoso'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import type { Event } from 'nostr-tools/pure'
 import { FollowButton } from '../components/FollowButton'
 import { Post } from '../components/Post'
+import { Avatar } from '../components/Avatar'
 import { SearchBox } from '../components/SearchBox'
 import { useEngagements } from '../hooks/useEngagements'
 import { useHashtagFeed } from '../hooks/useHashtagFeed'
@@ -45,14 +51,6 @@ function SkeletonPost() {
       <span className="skeleton-lines"><span /><span /><span /></span>
     </div>
   )
-}
-
-function displayProfileText(
-  profile: Record<string, unknown>,
-  field: string,
-): string {
-  const value = profile[field]
-  return typeof value === 'string' ? value.trim() : ''
 }
 
 export function Explore() {
@@ -284,18 +282,17 @@ export function Explore() {
           {!search.isDebouncing && search.isSuccess && searchData?.supported && activeTab === 'people' && searchPeople.length > 0 && (
             <ul className="search-people-list">
               {searchPeople.map((person) => {
-                const name =
-                  displayProfileText(person.metadata, 'display_name') ||
-                  displayProfileText(person.metadata, 'name') ||
-                  shortPublicId(person.pubkey)
-                const handle = displayProfileText(person.metadata, 'name')
+                const name = getProfileDisplayName(person.metadata, person.pubkey)
+                const handle = sanitizeProfileName(person.metadata.name)
                 return (
                   <li className="search-person-row" key={person.pubkey}>
-                    <Link aria-hidden="true" className="connection-avatar" tabIndex={-1} to={`/perfil/${person.pubkey}`}>
-                      {name.slice(0, 1).toUpperCase()}
-                    </Link>
+                    <Avatar
+                      className="connection-avatar"
+                      name={name}
+                      picture={getProfilePicture(person.metadata)}
+                    />
                     <div className="connection-details">
-                      <Link className="connection-name" to={`/perfil/${person.pubkey}`}>{name}</Link>
+                      <Link className="connection-name profile-name-truncate" to={`/perfil/${person.pubkey}`}>{name}</Link>
                       <span>{handle ? `@${handle.replace(/^@/, '')}` : shortPublicId(person.pubkey)}</span>
                     </div>
                     <FollowButton

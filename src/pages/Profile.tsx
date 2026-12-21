@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BadgeCheck, CircleAlert, Image, LoaderCircle, Radio, X } from 'lucide-react'
-import { shortPublicId } from '../lib/display/publicId'
+import { getProfileDisplayName, sanitizeProfileBio, sanitizeProfileName } from '../lib/display/profileText'
 import type { Event, EventTemplate, VerifiedEvent } from 'nostr-tools/pure'
 import { Link, useParams } from 'react-router-dom'
 import { Virtuoso } from 'react-virtuoso'
 import { FollowButton } from '../components/FollowButton'
 import { Post } from '../components/Post'
+import { Avatar } from '../components/Avatar'
 import { getEmbeddedRepost, fetchLatestReplaceableEvent } from '../lib/nostr/events'
 import { fetchFollowers } from '../lib/nostr/contacts'
 import { useContacts } from '../hooks/useContacts'
@@ -698,10 +699,10 @@ export function ProfilePage() {
     )
   }
 
-  const displayName = metadataText(profile, 'display_name', 'name') || shortPublicId(pubkey)
+  const displayName = getProfileDisplayName(profile, pubkey)
   const isOfficial = isOfficialAccount(pubkey)
-  const handle = metadataText(profile, 'name')
-  const bio = metadataText(profile, 'about')
+  const handle = sanitizeProfileName(profile.name)
+  const bio = sanitizeProfileBio(profile.about)
   const website = httpsUrl(metadataText(profile, 'website'))
   const avatar = httpsUrl(metadataText(profile, 'picture'))
   const banner = httpsUrl(metadataText(profile, 'banner'))
@@ -710,13 +711,13 @@ export function ProfilePage() {
     <section aria-label={`Perfil de ${displayName}`} className="profile-page">
       <header className="profile-page-title">
         <Link aria-label="Volver" className="profile-back-link" to="/">‹</Link>
-        <div><h1>{displayName}</h1><span>{contacts.data?.pubkeys.length ?? '—'} seguidos</span></div>
+        <div><h1 className="profile-name-truncate">{displayName}</h1><span>{contacts.data?.pubkeys.length ?? '—'} seguidos</span></div>
       </header>
       <div className="profile-banner">
         {banner ? <ProfileImage alt="Banner del perfil" className="profile-banner-image" src={banner} /> : <div aria-hidden="true" className="profile-banner-empty" />}
       </div>
       <div className="profile-action-row">
-        <ProfileImage alt="" className="profile-avatar-large" src={avatar} />
+        <Avatar className="profile-avatar-large" name={displayName} picture={avatar} />
         <div className="profile-header-actions">
           {ownProfile
             ? <button className="follow-button" onClick={() => setEditorOpen(true)} type="button">Editar perfil</button>
@@ -727,7 +728,7 @@ export function ProfilePage() {
         </div>
       </div>
       <div className="profile-details">
-        <h2>{displayName}</h2>
+        <h2 className="profile-name-truncate">{displayName}</h2>
         {isOfficial && <span className="official-account-badge">Cuenta oficial</span>}
         {handle && <p className="profile-handle">@{handle.replace(/^@/, '')}</p>}
         <PublicIdCopy pubkey={pubkey} />

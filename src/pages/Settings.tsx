@@ -13,6 +13,7 @@ import { useNostrPublish } from '../hooks/useNostrPublish'
 import { useQueryClient } from '@tanstack/react-query'
 import type { EventTemplate } from 'nostr-tools/pure'
 import { usePrivacyPreferenceStore } from '../store/privacyPreferenceStore'
+import { useNotificationPreferenceStore } from '../store/notificationPreferenceStore'
 import { useMediaServerStore } from '../store/mediaServerStore'
 import type { MediaServerProtocol } from '../lib/media/types'
 import { ModerationSettings } from '../components/ModerationSettings'
@@ -66,6 +67,12 @@ export function Settings() {
   const setVerifyNip05Automatically = usePrivacyPreferenceStore(
     (state) => state.setVerifyNip05Automatically,
   )
+  const systemNotificationsEnabled = useNotificationPreferenceStore(
+    (state) => state.systemNotificationsEnabled,
+  )
+  const setSystemNotificationsEnabled = useNotificationPreferenceStore(
+    (state) => state.setSystemNotificationsEnabled,
+  )
   const trendLanguage = usePrivacyPreferenceStore((state) => state.trendLanguage)
   const setTrendLanguage = usePrivacyPreferenceStore((state) => state.setTrendLanguage)
   const myCountry = useCountryPreferenceStore((state) => state.myCountry)
@@ -94,6 +101,7 @@ export function Settings() {
   const [mediaServerError, setMediaServerError] = useState('')
   const [sessionPreferenceError, setSessionPreferenceError] = useState('')
   const [sessionPreferenceNotice, setSessionPreferenceNotice] = useState('')
+  const [notificationPreferenceError, setNotificationPreferenceError] = useState('')
   const [persistentStorageStatus, setPersistentStorageStatus] = useState<
     PersistentStorageStatus | 'checking'
   >('checking')
@@ -270,6 +278,38 @@ export function Settings() {
     } catch (reason) {
       setMediaServerError(
         reason instanceof Error ? reason.message : 'No se pudo agregar el servidor de imágenes.',
+      )
+    }
+  }
+
+  async function updateSystemNotifications(enabled: boolean) {
+    setNotificationPreferenceError('')
+    if (!enabled) {
+      setSystemNotificationsEnabled(false)
+      return
+    }
+    if (typeof Notification === 'undefined') {
+      setNotificationPreferenceError('Este navegador no admite avisos del sistema.')
+      return
+    }
+    try {
+      const permission = Notification.permission === 'default'
+        ? await Notification.requestPermission()
+        : Notification.permission
+      if (permission !== 'granted') {
+        setSystemNotificationsEnabled(false)
+        setNotificationPreferenceError(
+          'No se activaron los avisos. Revisa el permiso de notificaciones del navegador.',
+        )
+        return
+      }
+      setSystemNotificationsEnabled(true)
+    } catch (reason) {
+      setSystemNotificationsEnabled(false)
+      setNotificationPreferenceError(
+        reason instanceof Error
+          ? `No se pudo activar el permiso de avisos: ${reason.message}`
+          : 'No se pudo activar el permiso de avisos.',
       )
     }
   }
@@ -574,6 +614,28 @@ export function Settings() {
             <option value="spanish">Solo español</option>
           </select>
         </label>
+      </div>
+      <div className="settings-section">
+        <h2 id="notification-preferences">Notificaciones</h2>
+        <p>
+          Los avisos llegan mientras Cuak está abierta. Sin un servidor central,
+          no podemos avisarte con la app cerrada.
+        </p>
+        <label className="settings-toggle">
+          <input
+            checked={systemNotificationsEnabled}
+            onChange={(event) =>
+              void updateSystemNotifications(event.currentTarget.checked)
+            }
+            type="checkbox"
+          />
+          <span>Mostrar avisos del sistema (desactivado por defecto)</span>
+        </label>
+        {notificationPreferenceError && (
+          <p className="settings-message is-error" role="alert">
+            {notificationPreferenceError}
+          </p>
+        )}
       </div>
       <div className="settings-section">
         <h2 id="personalization">Personalización</h2>

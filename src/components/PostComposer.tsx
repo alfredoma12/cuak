@@ -27,6 +27,8 @@ import {
 } from '../lib/nostr/countryTags'
 import { useCountryPreferenceStore } from '../store/countryPreferenceStore'
 import { shortPublicId } from '../lib/display/publicId'
+import { getProfileDisplayName, sanitizeProfileName } from '../lib/display/profileText'
+import { Avatar } from './Avatar'
 
 const MAX_NOTE_LENGTH = 500
 
@@ -217,6 +219,7 @@ export function PostComposer({
       )
       .slice(0, 5)
   }, [candidates, mentionRange])
+  const suggestionProfiles = useProfiles(suggestions.map((candidate) => candidate.pubkey))
 
   function applyOptimistic(event: VerifiedEvent) {
     updateOptimisticCaches(queryClient, relays, intent, event, true)
@@ -344,11 +347,9 @@ export function PostComposer({
   const hasCuakTag = /(^|[^\p{L}\p{N}_#])#cuak(?=$|[^\p{L}\p{N}_-])/iu.test(draft)
   const ownProfile = session ? ownProfiles.data?.[session.pubkey] : undefined
   const ownPicture = typeof ownProfile?.picture === 'string' ? ownProfile.picture : ''
-  const ownDisplayName =
-    (typeof ownProfile?.display_name === 'string' && ownProfile.display_name.trim()) ||
-    (typeof ownProfile?.name === 'string' && ownProfile.name.trim()) ||
-    session?.displayName ||
-    '?'
+  const ownDisplayName = session
+    ? getProfileDisplayName(ownProfile, session.pubkey)
+    : '?'
 
   function toggleCountryChip(primary: string) {
     const acknowledgementKey = 'cuak-country-hashtag-warning-v1'
@@ -530,19 +531,35 @@ export function PostComposer({
           />
           {suggestions.length > 0 && (
             <ul aria-label="Menciones sugeridas" className="mention-suggestions" role="listbox">
-              {suggestions.map((candidate) => (
-                <li key={candidate.pubkey}>
+              {suggestions.map((candidate) => {
+                const profile = suggestionProfiles.data?.[candidate.pubkey]
+                const fallbackProfile = {
+                  name: sanitizeProfileName(candidate.name),
+                }
+                const displayName = getProfileDisplayName(
+                  profile ?? fallbackProfile,
+                  candidate.pubkey,
+                )
+                const picture = typeof profile?.picture === 'string' ? profile.picture : ''
+                return (
+                  <li key={candidate.pubkey}>
+                  <Avatar
+                    className="avatar mention-avatar"
+                    name={displayName}
+                    picture={picture}
+                  />
                   <button
                     onMouseDown={(mouseEvent) => mouseEvent.preventDefault()}
                     onClick={() => insertMention(candidate)}
                     role="option"
                     type="button"
                   >
-                    <strong>{candidate.name}</strong>
+                    <strong className="profile-name-truncate">{displayName}</strong>
                     <span>{shortPublicId(candidate.pubkey)}</span>
                   </button>
-                </li>
-              ))}
+                  </li>
+                )
+              })}
             </ul>
           )}
           {intent.kind === 'quote' && (

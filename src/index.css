@@ -90,6 +90,7 @@ html {
   min-height: 100%;
   background: var(--page);
   scroll-behavior: smooth;
+  overscroll-behavior-y: none;
 }
 
 body {
@@ -100,6 +101,12 @@ body {
   color: var(--ink);
   font-size: 15px;
   line-height: 1.4;
+  overscroll-behavior-y: none;
+}
+
+.virtuoso-scroller,
+.post-composer {
+  overscroll-behavior-y: contain;
 }
 
 button,
@@ -236,6 +243,13 @@ a:hover {
 
 .nav-link.is-active {
   font-weight: 700;
+}
+
+.avatar-load {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
 }
 
 .nav-link {
@@ -465,6 +479,7 @@ a:hover {
 .feed-tabs {
   display: flex;
   overflow-x: auto;
+  overscroll-behavior-y: contain;
   min-height: 53px;
   scrollbar-width: thin;
 }
@@ -1580,6 +1595,7 @@ a:hover {
 
 .notification-copy > p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .notification-copy > p > a {
@@ -1727,6 +1743,7 @@ a:hover {
 
 .settings-page {
   min-height: 100vh;
+  min-width: 0;
 }
 
 .settings-header {
@@ -1763,7 +1780,7 @@ a:hover {
 
 .settings-toggle {
   display: flex;
-  min-height: 40px;
+  min-height: 48px;
   align-items: center;
   gap: 10px;
   color: var(--ink);
@@ -2055,6 +2072,115 @@ a:hover {
 .mobile-nav,
 .mobile-compose-button {
   display: none;
+}
+
+.mobile-account-trigger {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.mobile-account-backdrop {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  overflow-y: auto;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  background: rgb(0 0 0 / 78%);
+  overscroll-behavior-y: contain;
+}
+
+.mobile-account-dialog {
+  width: min(100%, 440px);
+  min-height: 100%;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overscroll-behavior-y: contain;
+}
+
+.mobile-account-menu-header {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.mobile-account-identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 0 13px 14px;
+}
+
+.mobile-account-identity .profile-name-truncate {
+  flex: 1;
+}
+
+.mobile-account-menu-header h2 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.mobile-account-close {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.mobile-account-menu-items {
+  display: grid;
+  gap: 5px;
+}
+
+.mobile-account-menu-items > button,
+.mobile-account-menu-items > a {
+  display: flex;
+  min-width: 0;
+  min-height: 48px;
+  align-items: center;
+  gap: 13px;
+  padding: 0 13px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mobile-account-menu-items > button:hover,
+.mobile-account-menu-items > a:hover {
+  background: var(--surface-soft);
+}
+
+.mobile-account-menu-items > button.is-danger {
+  color: #e0245e;
+}
+
+.mobile-account-install .button-secondary {
+  width: 100%;
+  min-height: 48px;
 }
 
 /* Authentication */
@@ -2598,10 +2724,10 @@ a:hover {
     z-index: 7;
     top: 0;
     display: flex;
-    height: 51px;
+    height: calc(51px + env(safe-area-inset-top));
     align-items: center;
     justify-content: space-between;
-    padding: 0 14px;
+    padding: env(safe-area-inset-top) 14px 0;
     background: color-mix(in srgb, var(--surface) 92%, transparent);
     border-bottom: 1px solid var(--line);
   }
@@ -2632,11 +2758,11 @@ a:hover {
   }
 
   .mobile-header-spacer {
-    width: 31px;
+    width: 48px;
   }
 
   .feed-header {
-    top: 51px;
+    top: calc(51px + env(safe-area-inset-top));
     background: color-mix(in srgb, var(--surface) 92%, transparent);
   }
 
@@ -2680,6 +2806,7 @@ a:hover {
   .country-hashtag-chips {
     flex-wrap: nowrap;
     overflow-x: auto;
+    overscroll-behavior-y: contain;
     padding-bottom: 4px;
     scrollbar-width: thin;
   }
@@ -2978,6 +3105,7 @@ a:hover {
   min-height: 67px;
   max-height: 300px;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   resize: vertical;
 }
 
@@ -3034,6 +3162,7 @@ a:hover {
   align-items: flex-start;
   justify-content: center;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   padding: min(8vh, 60px) 14px 30px;
   background: rgb(0 0 0 / 58%);
 }
@@ -3042,6 +3171,7 @@ a:hover {
   width: min(600px, 100%);
   max-height: 90vh;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -3097,6 +3227,7 @@ a:hover {
 .composer-context {
   max-height: 230px;
   overflow: auto;
+  overscroll-behavior-y: contain;
   border-bottom: 1px solid var(--line);
 }
 
@@ -3119,9 +3250,24 @@ a:hover {
   list-style: none;
 }
 
+.mention-suggestions li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.mention-avatar {
+  width: 32px;
+  height: 32px;
+  flex-basis: 32px;
+  margin-left: 8px;
+}
+
 .mention-suggestions button {
   display: flex;
-  width: 100%;
+  min-width: 0;
+  flex: 1;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
@@ -3131,6 +3277,13 @@ a:hover {
   border: 0;
   text-align: left;
   cursor: pointer;
+}
+
+.mention-suggestions strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mention-suggestions button:hover {
@@ -3223,6 +3376,7 @@ a:hover {
   width: min(100%, 480px);
   max-height: min(85vh, 700px);
   overflow: auto;
+  overscroll-behavior-y: contain;
   padding: 18px;
   color: var(--ink);
   background: var(--surface);
@@ -3468,6 +3622,7 @@ a:hover {
     min-height: 0;
     max-height: none;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
     resize: none;
   }
 
@@ -3489,6 +3644,7 @@ a:hover {
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
+    overscroll-behavior-y: contain;
   }
 
   .post-composer.is-modal-composer .composer-attachment {
@@ -3520,6 +3676,7 @@ a:hover {
     overflow-y: hidden;
     white-space: nowrap;
     overscroll-behavior-x: contain;
+    overscroll-behavior-y: contain;
   }
 
   .post-composer.is-modal-composer .country-hashtag-suggestions.is-compact
@@ -3683,9 +3840,20 @@ a:hover {
 .post-author-link {
   display: inline-flex;
   min-width: 0;
+  max-width: 70%;
   align-items: baseline;
   gap: 5px;
   color: inherit;
+}
+
+.profile-name-truncate {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
 }
 
 .post-author-link:hover {
@@ -3693,10 +3861,7 @@ a:hover {
 }
 
 .post-author-link strong {
-  overflow: hidden;
   color: var(--ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .post-author-link > span {
@@ -3728,6 +3893,11 @@ a:hover {
   margin: 0;
   font-size: 19px;
   line-height: 1.2;
+}
+
+.profile-page-title > div {
+  min-width: 0;
+  flex: 1;
 }
 
 .profile-page-title span {
@@ -3844,9 +4014,14 @@ a:hover {
 }
 
 .profile-bio {
+  display: -webkit-box;
+  max-height: 9em;
   margin: 10px 0;
-  white-space: pre-wrap;
+  overflow: hidden;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
 }
 
 .profile-website {
@@ -3977,6 +4152,7 @@ a:hover {
   width: min(520px, 100%);
   max-height: 92vh;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -4195,11 +4371,11 @@ a:hover {
 }
 
 .connection-name {
-  overflow: hidden;
+  display: inline-block;
+  max-width: min(100%, 60vw, 260px);
   color: var(--ink);
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  vertical-align: bottom;
 }
 
 .connection-details > span {
@@ -4238,6 +4414,52 @@ a:hover {
 
 .connections-pagination button:disabled {
   opacity: 0.5;
+}
+
+@media (max-width: 430px) {
+  .settings-section {
+    min-width: 0;
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .settings-section > p,
+  .settings-field {
+    overflow-wrap: anywhere;
+  }
+
+  .relay-add-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .relay-add-form select {
+    grid-column: 1 / -1;
+  }
+
+  .relay-add-form .button-primary {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+
+  .relay-remove {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+  }
+
+  .media-server-list li {
+    grid-template-columns: auto minmax(0, 1fr) 44px;
+  }
+
+  .media-server-protocol {
+    grid-column: 2;
+  }
+
+  .media-server-list li > button {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
 }
 
 @media (max-width: 760px) {
@@ -4378,9 +4600,14 @@ a:hover {
 }
 
 .official-account-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
   color: var(--ink);
   font-weight: 700;
   text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .official-account-content p {

@@ -7,20 +7,27 @@ import {
   subscribeToLiveNotifications,
 } from '../lib/nostr/activity'
 import { type FeedPage } from '../lib/nostr/events'
-import { groupNotifications } from '../lib/nostr/notifications'
+import {
+  countUnreadNotifications,
+  sortAndDedupeNotificationEvents,
+} from '../lib/nostr/notifications'
 import { useNotificationStore } from '../store/notificationStore'
+import { useNotificationPreferenceStore } from '../store/notificationPreferenceStore'
 import { useRelayStore } from '../store/relayStore'
 import { useModerationFilter } from './useModeration'
 import { resetInfiniteQueryToFirstPage } from '../lib/nostr/feedCache'
 
 const NEVER_SUPPRESSED = () => false
 
-function sortAndDedupe(events: Event[]): Event[] {
-  const unique = new Map<string, Event>()
-  for (const event of events) unique.set(event.id, event)
-  return [...unique.values()].sort(
-    (a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id),
-  )
+function systemNotificationText(event: Event): string {
+  if (event.kind === 3) return 'Tienes un nuevo seguidor.'
+  if (event.kind === 6) return 'Hay un repost nuevo.'
+  if (event.kind === 7) return 'Tienes un Me gusta nuevo.'
+  if (event.tags.some((tag) => tag[0] === 'q')) return 'Alguien citó una publicación tuya.'
+  if (event.tags.some((tag) => tag[0] === 'e' && tag[3] !== 'mention')) {
+    return 'Tienes una respuesta nueva.'
+  }
+  return 'Tienes una mención nueva.'
 }
 
 export function useNotifications(
@@ -30,6 +37,9 @@ export function useNotifications(
   const relays = useRelayStore((state) => state.readRelays)
   const queryClient = useQueryClient()
   const markReadInStore = useNotificationStore((state) => state.markRead)
+  const systemNotificationsEnabled = useNotificationPreferenceStore(
+    (state) => state.systemNotificationsEnabled,
+  )
   const lastReadAt = useNotificationStore((state) =>
     pubkey ? state.lastReadByPubkey[pubkey] ?? 0 : 0,
   )
@@ -42,6 +52,7 @@ export function useNotifications(
   const liveRef = useRef<Event[]>([])
   const liveIds = useRef(new Set<string>())
   const seenIds = useRef(new Set<string>())
+  const previousVisibleLiveIds = useRef(new Set<string>())
   const relayKey = `${relays.join('|')}|${pubkey ?? ''}`
 
   const query = useInfiniteQuery({
@@ -57,7 +68,7 @@ export function useNotifications(
   })
 
   const rawEvents = useMemo(
-    () => sortAndDedupe(query.data?.pages.flatMap((page) => page.events) ?? [])
+    () => sortAndDedupeNotificationEvents(query.data?.pages.flatMap((page) => page.events) ?? [])
       .filter((event) => !isSuppressed(event.pubkey))
       .slice(0, 200),
     [isSuppressed, query.data],
@@ -70,22 +81,31 @@ export function useNotifications(
   const visibleLiveEvents = useModerationFilter(unsuppressedLiveEvents, undefined, undefined, 'notification')
 
   useEffect(() => {
-    seenIds.current = new Set(rawEvents.map((event) => event.id))
+    for (const event of rawEvents) seenIds.current.add(event.id)
+    while (seenIds.current.size > MAX_LIVE_EVENTS * 20) {
+      const oldest = seenIds.current.values().next().value
+      if (oldest === undefined) break
+      seenIds.current.delete(oldest)
+    }
   }, [rawEvents])
 
   useEffect(() => {
     liveRef.current = []
     liveIds.current.clear()
+    seenIds.current.clear()
+    previousVisibleLiveIds.current.clear()
     setLiveEvents([])
     setLiveError('')
   }, [relayKey])
 
   useEffect(() => {
-    if (!pubkey || !query.isSuccess || relays.length === 0) return
+    if (!pubkey || relays.length === 0) return
     const subscription = subscribeToLiveNotifications(
       relays,
       pubkey,
-      Math.floor(Date.now() / 1000) - 1,
+      lastReadAt
+        ? Math.floor(lastReadAt / 1000)
+        : Math.floor(Date.now() / 1000) - 1,
       (event) => {
         if (
           seenIds.current.has(event.id) ||
@@ -94,7 +114,9 @@ export function useNotifications(
         ) {
           return
         }
-        const next = sortAndDedupe([...liveRef.current, event]).slice(0, MAX_LIVE_EVENTS)
+        seenIds.current.add(event.id)
+        const next = sortAndDedupeNotificationEvents([...liveRef.current, event])
+          .slice(0, MAX_LIVE_EVENTS)
         liveRef.current = next
         liveIds.current = new Set(next.map((item) => item.id))
         setLiveEvents(next)
@@ -102,7 +124,30 @@ export function useNotifications(
       setLiveError,
     )
     return () => subscription.close()
-  }, [isSuppressed, pubkey, query.isSuccess, relayKey, relays])
+  }, [isSuppressed, lastReadAt, pubkey, relayKey, relays])
+
+  useEffect(() => {
+    const currentIds = new Set(visibleLiveEvents.map((event) => event.id))
+    const newEvents = visibleLiveEvents.filter(
+      (event) => !previousVisibleLiveIds.current.has(event.id),
+    )
+    previousVisibleLiveIds.current = currentIds
+    if (
+      !systemNotificationsEnabled ||
+      typeof Notification === 'undefined' ||
+      Notification.permission !== 'granted'
+    ) return
+
+    for (const event of newEvents) {
+      try {
+        new Notification('Cuak', { body: systemNotificationText(event) })
+      } catch (error) {
+        if (import.meta.env.DEV) {
+          console.warn('[Cuak dev] No se pudo mostrar el aviso del sistema.', error)
+        }
+      }
+    }
+  }, [systemNotificationsEnabled, visibleLiveEvents])
 
   const loadNewEvents = useCallback(() => {
     const bufferedEvents = liveRef.current
@@ -112,7 +157,7 @@ export function useNotifications(
       (current) => {
         if (!current || current.pages.length === 0) return current
         const firstPage = current.pages[0]
-        const firstEvents = sortAndDedupe([
+        const firstEvents = sortAndDedupeNotificationEvents([
           ...bufferedEvents,
           ...firstPage.events,
         ]).slice(0, 30)
@@ -141,10 +186,7 @@ export function useNotifications(
   }, [markReadInStore, pubkey])
 
   const unreadCount = useMemo(
-    () =>
-      groupNotifications(sortAndDedupe([...events, ...visibleLiveEvents])).filter(
-        (entry) => entry.createdAt * 1000 > lastReadAt,
-      ).length,
+    () => countUnreadNotifications([...events, ...visibleLiveEvents], lastReadAt),
     [events, lastReadAt, visibleLiveEvents],
   )
 

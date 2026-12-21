@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useEffect, useState } from 'react'
 import { parse as parseNip27 } from 'nostr-tools/nip27'
 import { npubEncode } from 'nostr-tools/nip19'
-import { shortPublicId } from '../lib/display/publicId'
+import { getProfileDisplayName } from '../lib/display/profileText'
 import { Virtuoso } from 'react-virtuoso'
 import { useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, LoaderCircle, Radio } from 'lucide-react'
@@ -267,10 +267,7 @@ export function Home() {
   useEffect(() => {
     const candidates = mentionedPubkeys.map((pubkey) => {
       const profile = profiles[pubkey]
-      const name =
-        (typeof profile?.display_name === 'string' && profile.display_name.trim()) ||
-        (typeof profile?.name === 'string' && profile.name.trim()) ||
-        `@${shortPublicId(pubkey)}`
+      const name = getProfileDisplayName(profile, pubkey)
       return { pubkey, npub: npubEncode(pubkey), name }
     })
     setMentionCandidates(candidates)

@@ -41,13 +41,14 @@ export function getModerationPresentation(
   isOwnProfile: boolean,
 ): ModerationPresentation {
   if (decision.action !== 'hide') return 'content'
+  if (surface === 'notification') return 'drop'
   if (decision.reason === 'unreadable_content') {
     return surface === 'profile' && isOwnProfile ? 'own-unreadable' : 'drop'
   }
   if (decision.reason === 'cuak_rules') {
     return surface === 'profile' || surface === 'thread' ? 'cuak-marker' : 'drop'
   }
-  return surface === 'profile' || surface === 'thread' || surface === 'notification'
+  return surface === 'profile' || surface === 'thread'
     ? 'marker'
     : 'drop'
 }

@@ -13,25 +13,10 @@ import type { NotificationsFeed } from '../hooks/useNotifications'
 import { getEmbeddedRepost } from '../lib/nostr/events'
 import { groupNotifications, type NotificationEntry } from '../lib/nostr/notifications'
 import { useAuthStore } from '../store/authStore'
-import { shortPublicId } from '../lib/display/publicId'
+import { getProfileDisplayName, getProfilePicture } from '../lib/display/profileText'
+import { Avatar } from '../components/Avatar'
 import { useRegisterPageRefresh } from '../hooks/usePageRefresh'
 import { useFilteredPageFill } from '../hooks/useFilteredPageFill'
-
-function displayText(profile: Record<string, unknown> | undefined, field: string) {
-  const value = profile?.[field]
-  return typeof value === 'string' ? value.trim() : ''
-}
-
-function profileName(
-  profile: Record<string, unknown> | undefined,
-  pubkey: string,
-) {
-  return (
-    displayText(profile, 'display_name') ||
-    displayText(profile, 'name') ||
-    shortPublicId(pubkey)
-  )
-}
 
 function actorPubkeys(entry: NotificationEntry): string[] {
   if (entry.type === 'activity') return entry.events.map((event) => event.pubkey)
@@ -40,13 +25,20 @@ function actorPubkeys(entry: NotificationEntry): string[] {
 }
 
 function activityCopy(entry: Extract<NotificationEntry, { type: 'activity' }>, profiles: Record<string, Record<string, unknown>>) {
-  const first = profileName(profiles[entry.events[0]?.pubkey], entry.events[0]?.pubkey ?? '')
+  const firstEvent = entry.events[0]
+  const first = firstEvent
+    ? getProfileDisplayName(profiles[firstEvent.pubkey], firstEvent.pubkey)
+    : 'Una cuenta'
   const others = Math.max(0, entry.events.length - 1)
   const actorText = others > 0 ? `${first} y ${others} más` : first
-  if (entry.kind === 'like') {
-    return `${actorText} ${others > 0 ? 'le dieron' : 'le dio'} Me gusta`
-  }
-  return `${actorText} ${others > 0 ? 'repostearon' : 'reposteó'}`
+  const action = entry.kind === 'like'
+    ? `${others > 0 ? 'le dieron' : 'le dio'} Me gusta`
+    : `${others > 0 ? 'repostearon' : 'reposteó'}`
+  return (
+    <>
+      <span className="profile-name-truncate">{actorText}</span> {action}
+    </>
+  )
 }
 
 export function NotificationsPage({
@@ -65,6 +57,9 @@ export function NotificationsPage({
   const lastRequestedPageCount = useRef<number | null>(null)
   const sentinelArmed = useRef(true)
   const pageCount = notifications.data?.pages.length ?? 0
+  useEffect(() => {
+    if (pubkey) notifications.markRead()
+  }, [notifications.markRead, pubkey])
   const followedPubkeys = useMemo(
     () => new Set((contacts.data?.pubkeys ?? []).map((key) => key.toLowerCase())),
     [contacts.data?.pubkeys],
@@ -311,7 +306,7 @@ export function NotificationsPage({
   )
 }
 
-function NotificationRow({
+export function NotificationRow({
   entry,
   profiles,
   referencedEvents,
@@ -330,11 +325,13 @@ function NotificationRow({
     const actor = entry.event.pubkey
     return (
       <article className="notification-row">
-        <Link aria-hidden="true" className="connection-avatar" tabIndex={-1} to={`/perfil/${actor}`}>
-          {profileName(profiles[actor], actor).slice(0, 1).toUpperCase()}
-        </Link>
+        <Avatar
+          className="connection-avatar"
+          name={getProfileDisplayName(profiles[actor], actor)}
+          picture={getProfilePicture(profiles[actor])}
+        />
         <div className="notification-copy">
-          <p><Link to={`/perfil/${actor}`}>{profileName(profiles[actor], actor)}</Link> actualizó su lista de contactos incluyéndote</p>
+          <p><Link className="profile-name-truncate" to={`/perfil/${actor}`}>{getProfileDisplayName(profiles[actor], actor)}</Link> actualizó su lista de contactos incluyéndote</p>
           <span>{new Date(entry.createdAt * 1000).toLocaleDateString('es')}</span>
         </div>
         <FollowButton onRequireAuth={onRequireAuth} pubkey={actor} />
@@ -398,11 +395,13 @@ function NotificationRow({
         : 'te mencionó'
   return (
     <article className="notification-row notification-post">
-      <div aria-hidden="true" className="connection-avatar">
-        {profileName(profiles[actor], actor).slice(0, 1).toUpperCase()}
-      </div>
+      <Avatar
+        className="connection-avatar"
+        name={getProfileDisplayName(profiles[actor], actor)}
+        picture={getProfilePicture(profiles[actor])}
+      />
       <div className="notification-copy">
-        <p><Link to={`/perfil/${actor}`}>{profileName(profiles[actor], actor)}</Link> {activityLabel}</p>
+        <p><Link className="profile-name-truncate" to={`/perfil/${actor}`}>{getProfileDisplayName(profiles[actor], actor)}</Link> {activityLabel}</p>
         <Post
           engagements={engagements[entry.event.id]}
           event={entry.event}

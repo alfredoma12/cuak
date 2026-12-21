@@ -15,6 +15,9 @@ import { shortPublicId } from '../lib/display/publicId'
 import { getRefreshKeyForNavigation } from '../lib/navigation/pageRefresh'
 import { useHomeFeedStore } from '../store/homeFeedStore'
 import { usePageRefreshStore } from '../store/pageRefreshStore'
+import { Avatar } from './Avatar'
+import { getProfileDisplayName, getProfilePicture } from '../lib/display/profileText'
+import { useProfiles } from '../hooks/useProfiles'
 
 const navigation = [
   { label: 'Inicio', to: '/', icon: House },
@@ -36,6 +39,7 @@ export function Sidebar({
   unreadNotifications?: number
 }) {
   const session = useAuthStore((state) => state.session)
+  const profileQuery = useProfiles(session ? [session.pubkey] : [])
   const { pathname } = useLocation()
   const homeTab = useHomeFeedStore((state) => state.activeTab)
 
@@ -106,11 +110,13 @@ export function Sidebar({
         </a>
         {session ? (
           <div className="account-row">
-            <div aria-hidden="true" className="avatar account-avatar">
-              {session.displayName.slice(0, 1).toUpperCase()}
-            </div>
+            <Avatar
+              className="avatar account-avatar"
+              name={getProfileDisplayName(profileQuery.data?.[session.pubkey], session.pubkey)}
+              picture={getProfilePicture(profileQuery.data?.[session.pubkey])}
+            />
             <div className="account-details">
-              <strong>{session.displayName}</strong>
+              <strong>{getProfileDisplayName(profileQuery.data?.[session.pubkey], session.pubkey)}</strong>
               <span>ID público · {shortPublicId(session.pubkey)}</span>
             </div>
             <button

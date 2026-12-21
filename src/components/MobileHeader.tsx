@@ -1,30 +1,30 @@
 import { useAuthStore } from '../store/authStore'
-import { NavLink } from 'react-router-dom'
+import { getProfileDisplayName, getProfilePicture } from '../lib/display/profileText'
+import { useProfiles } from '../hooks/useProfiles'
+import { MobileAccountMenu } from './MobileAccountMenu'
 
-export function MobileHeader({ onLogin }: { onLogin: () => void }) {
+export function MobileHeader({
+  onLogin,
+  onLogout,
+}: {
+  onLogin: () => void
+  onLogout: () => void
+}) {
   const session = useAuthStore((state) => state.session)
-  const initials = session?.displayName.slice(0, 1).toUpperCase() ?? 'C'
+  const profiles = useProfiles(session ? [session.pubkey] : [])
+  const displayName = session
+    ? getProfileDisplayName(profiles.data?.[session.pubkey], session.pubkey)
+    : 'Cuak'
 
   return (
     <header className="mobile-header">
-      {session ? (
-        <NavLink
-          aria-label={`Ir al perfil de ${session.displayName}`}
-          className="avatar mobile-avatar"
-          to="/perfil"
-        >
-          {initials}
-        </NavLink>
-      ) : (
-        <button
-          aria-label="Iniciar sesión"
-          className="avatar mobile-avatar"
-          onClick={onLogin}
-          type="button"
-        >
-          {initials}
-        </button>
-      )}
+      <MobileAccountMenu
+        displayName={displayName}
+        onLogin={onLogin}
+        onLogout={onLogout}
+        picture={getProfilePicture(session ? profiles.data?.[session.pubkey] : undefined)}
+        signedIn={Boolean(session)}
+      />
       <a aria-label="Cuak, inicio" className="mobile-brand" href="#/">
         <img
           alt=""

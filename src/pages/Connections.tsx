@@ -3,7 +3,13 @@ import { useQuery } from '@tanstack/react-query'
 import { CircleAlert, LoaderCircle } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { shortPublicId } from '../lib/display/publicId'
+import {
+  getProfileDisplayName,
+  getProfilePicture,
+  sanitizeProfileName,
+} from '../lib/display/profileText'
 import { FollowButton } from '../components/FollowButton'
+import { Avatar } from '../components/Avatar'
 import { useProfileIdentity } from '../hooks/useProfileIdentity'
 import { useProfiles } from '../hooks/useProfiles'
 import { useContacts } from '../hooks/useContacts'
@@ -13,11 +19,6 @@ import { useAuthStore } from '../store/authStore'
 import { useRegisterPageRefresh } from '../hooks/usePageRefresh'
 
 const PAGE_SIZE = 30
-
-function displayText(profile: Record<string, unknown> | undefined, field: string) {
-  const value = profile?.[field]
-  return typeof value === 'string' ? value.trim() : ''
-}
 
 export function ConnectionsPage({ kind }: { kind: 'followers' | 'following' }) {
   const { id } = useParams()
@@ -79,13 +80,17 @@ export function ConnectionsPage({ kind }: { kind: 'followers' | 'following' }) {
       <ul className="connection-list">
         {visibleKeys.map((key) => {
           const profile = profilesQuery.data?.[key]
-          const name = displayText(profile, 'display_name') || displayText(profile, 'name') || shortPublicId(key)
-          const handle = displayText(profile, 'name')
+          const name = getProfileDisplayName(profile, key)
+          const handle = sanitizeProfileName(profile?.name)
           return (
             <li className="connection-row" key={key}>
-              <Link className="connection-avatar" to={`/perfil/${key}`} aria-hidden="true" tabIndex={-1}>{name.slice(0, 1).toUpperCase()}</Link>
+              <Avatar
+                className="connection-avatar"
+                name={name}
+                picture={getProfilePicture(profile)}
+              />
               <div className="connection-details">
-                <Link className="connection-name" to={`/perfil/${key}`}>{name}</Link>
+                <Link className="connection-name profile-name-truncate" to={`/perfil/${key}`}>{name}</Link>
                 <span>{handle ? `@${handle.replace(/^@/, '')}` : shortPublicId(key)}</span>
               </div>
               {session?.pubkey !== key && (

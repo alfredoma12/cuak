@@ -1,6 +1,11 @@
 import type { Event } from 'nostr-tools/pure'
 import type { Filter } from 'nostr-tools/filter'
-import { FEED_PAGE_SIZE, MAX_LIVE_EVENTS } from '../../config/relays'
+import {
+  FEED_PAGE_SIZE,
+  MAX_LIVE_EVENTS,
+  MAX_RETRY_DELAY_MS,
+  RELAY_RETRY_BASE_DELAY_MS,
+} from '../../config/relays'
 import { isDisplayableEvent, isRootPost } from './validation'
 import {
   fetchEventsByFilter,
@@ -198,25 +203,57 @@ export function subscribeToLiveNotifications(
   onEvent: (event: Event) => void,
   onFailure: (message: string) => void,
 ) {
-  return subscribeToEventFilter(
-    relays,
-    {
-      kinds: [1, 3, 6, 7],
-      '#p': [pubkey],
-      since,
-      limit: MAX_LIVE_EVENTS,
-    },
-    (event) => {
-      if (
-        event.pubkey.toLowerCase() !== pubkey.toLowerCase() &&
-        [1, 3, 6, 7].includes(event.kind) &&
-        event.tags.some(
-          (tag) => tag[0] === 'p' && tag[1]?.toLowerCase() === pubkey.toLowerCase(),
+  const filter: Filter = {
+    kinds: [1, 3, 6, 7],
+    '#p': [pubkey],
+    since,
+    limit: MAX_LIVE_EVENTS,
+  }
+  let closedByCaller = false
+  let retryCount = 0
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
+  let subscription: ReturnType<typeof subscribeToEventFilter> | undefined
+
+  const connect = () => {
+    if (closedByCaller) return
+    subscription = subscribeToEventFilter(
+      relays,
+      filter,
+      (event) => {
+        retryCount = 0
+        if (
+          event.pubkey.toLowerCase() !== pubkey.toLowerCase() &&
+          [1, 3, 6, 7].includes(event.kind) &&
+          event.tags.some(
+            (tag) => tag[0] === 'p' && tag[1]?.toLowerCase() === pubkey.toLowerCase(),
+          )
+        ) {
+          onEvent(event)
+        }
+      },
+      (message) => {
+        if (closedByCaller || retryTimer !== undefined) return
+        onFailure(message)
+        const delay = Math.min(
+          MAX_RETRY_DELAY_MS,
+          RELAY_RETRY_BASE_DELAY_MS * 2 ** retryCount,
         )
-      ) {
-        onEvent(event)
-      }
+        retryCount += 1
+        subscription?.close('reconnecting')
+        retryTimer = setTimeout(() => {
+          retryTimer = undefined
+          connect()
+        }, delay)
+      },
+    )
+  }
+
+  connect()
+  return {
+    close() {
+      closedByCaller = true
+      if (retryTimer !== undefined) clearTimeout(retryTimer)
+      subscription?.close('closed by caller')
     },
-    onFailure,
-  )
+  }
 }

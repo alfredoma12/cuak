@@ -3,6 +3,8 @@ import { FollowButton } from './FollowButton'
 import { useProfiles } from '../hooks/useProfiles'
 import { getOfficialPubkey, OFFICIAL_ACCOUNT } from '../config/official'
 import { useAuthStore, type AuthSession } from '../store/authStore'
+import { Avatar } from './Avatar'
+import { getProfileDisplayName, getProfilePicture } from '../lib/display/profileText'
 
 export function OfficialAccountCard({
   sessionOverride,
@@ -14,24 +16,15 @@ export function OfficialAccountCard({
   if (!pubkey) return null
 
   const profile = profilesQuery.data?.[pubkey]
-  const name =
-    (typeof profile?.display_name === 'string' && profile.display_name.trim()) ||
-    (typeof profile?.name === 'string' && profile.name.trim()) ||
-    OFFICIAL_ACCOUNT.name
-  const picture =
-    typeof profile?.picture === 'string' && /^https:\/\//i.test(profile.picture)
-      ? profile.picture
-      : ''
+  const name = getProfileDisplayName(
+    profile ?? { display_name: OFFICIAL_ACCOUNT.name },
+    pubkey,
+  )
+  const picture = getProfilePicture(profile)
 
   return (
     <aside aria-label="Cuenta oficial de Cuak" className="official-account-card">
-      <div aria-hidden="true" className="official-account-avatar">
-        {picture ? (
-          <img alt="" loading="lazy" referrerPolicy="no-referrer" src={picture} />
-        ) : (
-          name.slice(0, 1).toUpperCase()
-        )}
-      </div>
+      <Avatar className="official-account-avatar" name={name} picture={picture} />
       <div className="official-account-content">
         <Link className="official-account-name" to={`/perfil/${pubkey}`}>
           {name}

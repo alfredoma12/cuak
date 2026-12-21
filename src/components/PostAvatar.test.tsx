@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { PostAvatar } from './Post'
 
-describe('avatar del compositor', () => {
+describe('avatar compartido', () => {
   it('muestra la foto segura del perfil con la política de referrer correcta', () => {
     const markup = renderToStaticMarkup(
       <PostAvatar
@@ -18,7 +18,7 @@ describe('avatar del compositor', () => {
     expect(markup).toContain('referrerPolicy="no-referrer"')
   })
 
-  it('muestra la inicial si no hay imagen o la carga automática está desactivada', () => {
+  it('muestra la inicial y permite cargar la foto al tocar si la carga automática está desactivada', () => {
     const withoutPicture = renderToStaticMarkup(
       <PostAvatar autoLoad className="avatar composer-avatar" name="Alfredo" picture="" />,
     )
@@ -33,7 +33,8 @@ describe('avatar del compositor', () => {
 
     expect(withoutPicture).toContain('A</div>')
     expect(withoutPicture).not.toContain('<img')
-    expect(blockedExternalImage).toContain('A</div>')
+    expect(blockedExternalImage).toContain('aria-label="Tocar para cargar la foto de Alfredo"')
+    expect(blockedExternalImage).toContain('>A</button>')
     expect(blockedExternalImage).not.toContain('<img')
   })
 })

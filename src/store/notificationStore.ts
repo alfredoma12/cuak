@@ -11,12 +11,17 @@ export const useNotificationStore = create<NotificationState>()(
     (set) => ({
       lastReadByPubkey: {},
       markRead: (pubkey, timestamp = Date.now()) =>
-        set((state) => ({
-          lastReadByPubkey: {
-            ...state.lastReadByPubkey,
-            [pubkey]: timestamp,
-          },
-        })),
+        set((state) => {
+          const previous = state.lastReadByPubkey[pubkey] ?? 0
+          const nextTimestamp = Math.max(previous, timestamp)
+          if (previous === nextTimestamp) return state
+          return {
+            lastReadByPubkey: {
+              ...state.lastReadByPubkey,
+              [pubkey]: nextTimestamp,
+            },
+          }
+        }),
     }),
     {
       name: 'cuak-notifications',

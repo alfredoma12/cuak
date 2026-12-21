@@ -92,14 +92,32 @@ describe('evaluateModeration', () => {
   })
 
   it('oculta autores silenciados y bloqueados', () => {
-    expect(evaluateModeration(event('hola'), context({ mutedPubkeys: new Set([author]) }))).toEqual({
+    const mutedEvent = event('hola')
+    const mutedDecision = evaluateModeration(
+      mutedEvent,
+      context({ mutedPubkeys: new Set([author]) }),
+    )
+    expect(mutedDecision).toEqual({
       action: 'hide',
       reason: 'muted_user',
     })
-    expect(evaluateModeration(event('hola'), context({ blockedPubkeys: new Set([author]) }))).toEqual({
+    const blockedEvent = event('hola', [], author, 'd'.repeat(64))
+    const blockedDecision = evaluateModeration(
+      blockedEvent,
+      context({ blockedPubkeys: new Set([author]) }),
+    )
+    expect(blockedDecision).toEqual({
       action: 'hide',
       reason: 'blocked_user',
     })
+    expect(filterModeratedEvents(
+      [{ event: mutedEvent, decision: mutedDecision }],
+      'notification',
+    )).toEqual([])
+    expect(filterModeratedEvents(
+      [{ event: blockedEvent, decision: blockedDecision }],
+      'notification',
+    )).toEqual([])
   })
 
   it('oculta palabras, hashtags y contenido ilegible', () => {

@@ -29,6 +29,8 @@ import {
 } from '../lib/moderation/engine'
 import { renderNoteContent, type RenderedImage } from './NoteContent'
 import { shortPublicId } from '../lib/display/publicId'
+import { Avatar } from './Avatar'
+import { getProfileDisplayName, sanitizeProfileName } from '../lib/display/profileText'
 
 export type ProfileMetadata = Record<string, unknown>
 
@@ -49,15 +51,6 @@ function metadataString(profile: ProfileMetadata | undefined, fields: string[]) 
     if (typeof value === 'string' && value.trim()) return value.trim()
   }
   return ''
-}
-
-function safeHttpsUrl(value: string) {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' ? url.href : ''
-  } catch {
-    return ''
-  }
 }
 
 function formatRelativeTime(createdAt: number, now = Date.now()) {
@@ -114,31 +107,7 @@ export function PostAvatar({
   autoLoad: boolean
   className?: string
 }) {
-  const [failed, setFailed] = useState(false)
-  const imageUrl = safeHttpsUrl(picture)
-  useEffect(() => {
-    setFailed(false)
-  }, [autoLoad, imageUrl])
-
-  if (imageUrl && autoLoad && !failed) {
-    return (
-      <img
-        alt=""
-        aria-hidden="true"
-        className={className}
-        loading="lazy"
-        onError={() => setFailed(true)}
-        referrerPolicy="no-referrer"
-        src={imageUrl}
-      />
-    )
-  }
-
-  return (
-    <div aria-hidden="true" className={className}>
-      {name.slice(0, 1).toUpperCase()}
-    </div>
-  )
+  return <Avatar autoLoad={autoLoad} className={className} name={name} picture={picture} />
 }
 
 export function Post({
@@ -193,11 +162,9 @@ export function Post({
   const displayedProfile =
     profiles[displayedEvent.pubkey] ??
     (displayedEvent.pubkey === event.pubkey ? profile : undefined)
-  const displayName =
-    metadataString(displayedProfile, ['display_name', 'name']) ||
-    shortPublicId(displayedEvent.pubkey)
+  const displayName = getProfileDisplayName(displayedProfile, displayedEvent.pubkey)
   const handle =
-    metadataString(displayedProfile, ['name']) || shortPublicId(displayedEvent.pubkey)
+    sanitizeProfileName(displayedProfile?.name) || shortPublicId(displayedEvent.pubkey)
   const picture = metadataString(displayedProfile, ['picture'])
   const nip05 = metadataString(displayedProfile, ['nip05'])
   const nip05Verified = useNip05Verification(nip05, displayedEvent.pubkey)
@@ -511,8 +478,7 @@ export function Post({
   }
 
   const repostProfile = event.kind === 6 ? profiles[event.pubkey] : undefined
-  const reposterName =
-    metadataString(repostProfile, ['display_name', 'name']) || shortPublicId(event.pubkey)
+  const reposterName = getProfileDisplayName(repostProfile, event.pubkey)
   const articleClass = `post${interactive ? ' is-clickable' : ''}${depth ? ' is-quoted-post' : ''}${event.kind === 6 ? ' is-repost' : ''}`
 
   if (cuakRuleHidden) {
@@ -598,7 +564,7 @@ export function Post({
               onClick={(click) => click.stopPropagation()}
               to={`/perfil/${displayedEvent.pubkey}`}
             >
-              <strong>{displayName}</strong>
+              <strong className="profile-name-truncate">{displayName}</strong>
               <span>@{handle.replace(/^@/, '')}</span>
             </Link>
             {nip05Verified && (

@@ -64,6 +64,28 @@ function AppLayout() {
   const enterReadOnly = useAuthStore((state) => state.enterReadOnly)
   const clearSession = useAuthStore((state) => state.clearSession)
   const notifications = useNotifications(session?.pubkey)
+  useEffect(() => {
+    const sectionTitle = pageTitles[pathname]
+    document.title = notifications.unreadCount > 0
+      ? `${notifications.unreadCount} sin leer · ${sectionTitle ?? 'Cuak'}`
+      : sectionTitle
+        ? `${sectionTitle} · Cuak`
+        : 'Cuak — conversaciones abiertas'
+
+    if (!('setAppBadge' in navigator) && !('clearAppBadge' in navigator)) return
+    const badgeNavigator = navigator as Navigator & {
+      setAppBadge?: (count?: number) => Promise<void>
+      clearAppBadge?: () => Promise<void>
+    }
+    const updateBadge = notifications.unreadCount > 0
+      ? badgeNavigator.setAppBadge?.(notifications.unreadCount)
+      : badgeNavigator.clearAppBadge?.()
+    void updateBadge?.catch((error: unknown) => {
+      if (import.meta.env.DEV) {
+        console.warn('[Cuak dev] No se pudo actualizar la insignia de la app.', error)
+      }
+    })
+  }, [notifications.unreadCount, pathname])
   useMuteListSync()
   const queryClient = useQueryClient()
   const [authMessage, setAuthMessage] = useState('')
@@ -188,7 +210,13 @@ function AppLayout() {
     if (session) setRequireUnlock(false)
   }, [session])
 
-  if (!session && !readOnly && pathname !== '/reglas' && pathname !== '/privacidad') {
+  if (
+    !session &&
+    !readOnly &&
+    pathname !== '/ajustes' &&
+    pathname !== '/reglas' &&
+    pathname !== '/privacidad'
+  ) {
     return (
       <AuthScreen
         message={authMessage}
@@ -235,6 +263,7 @@ function AppLayout() {
               onLogin={() => {
                 if (!session) useAuthStore.setState({ readOnly: false })
               }}
+              onLogout={onLogout}
             />
             <p className="trial-notice">
               Versión de prueba · <FeedbackLink />
