@@ -16,6 +16,8 @@ import { FEEDBACK_MAILTO } from '../config/feedback'
 import { Avatar } from './Avatar'
 import { InstallAppButton } from './PwaInstall'
 import { useTwaMode } from '../hooks/useTwaMode'
+import { DownloadAccess } from './DownloadAccess'
+import { getCurrentDevicePlatform } from '../lib/platform/downloadAccess'
 
 export function MobileAccountMenu({
   displayName,
@@ -185,18 +187,20 @@ export function MobileAccountMenu({
               <button onClick={() => navigateTo('/privacidad')} type="button">
                 <LockKeyhole aria-hidden="true" size={19} />Privacidad
               </button>
-              {!isTwa && (
-                <button onClick={() => navigateTo('/descargar')} type="button">
-                  <Download aria-hidden="true" size={19} />Descargar Android
-                </button>
-              )}
+              <DownloadAccess
+                className="mobile-account-menu-download-access"
+                instructionsClassName="mobile-account-menu-download-instructions"
+                onActivate={() => navigateTo('/descargar')}
+              >
+                <Download aria-hidden="true" size={19} />Descargar app
+              </DownloadAccess>
               <a
                 href={FEEDBACK_MAILTO}
                 onClick={() => closeMenu()}
               >
                 <MessageCircle aria-hidden="true" size={19} />Enviar comentarios
               </a>
-              {!isTwa && (
+              {!isTwa && getCurrentDevicePlatform() !== 'ios' && (
                 <div className="mobile-account-install">
                   <InstallAppButton />
                 </div>

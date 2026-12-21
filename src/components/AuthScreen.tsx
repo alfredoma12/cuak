@@ -38,6 +38,7 @@ import {
 import { useAuthStore, type AuthSession } from '../store/authStore'
 import { useSessionPreferenceStore } from '../store/sessionPreferenceStore'
 import { OfficialAccountCard } from './OfficialAccountCard'
+import { DownloadAccess } from './DownloadAccess'
 import { PwaInstallRecommendation } from './PwaInstall'
 import { shouldEnableNeonGlyphs } from './NeonGlyphs/neonGlyphsSupport'
 import { shortPublicId } from '../lib/display/publicId'
@@ -1047,6 +1048,14 @@ export function AuthScreen({
               )}
               {!vault && !sessionHint && !requireUnlock && (
                 <PwaInstallRecommendation />
+              )}
+              {view === 'entry' && (
+                <DownloadAccess
+                  className="auth-download-link"
+                  instructionsClassName="auth-download-instructions"
+                >
+                  Descargar para Android
+                </DownloadAccess>
               )}
             </>
           )}

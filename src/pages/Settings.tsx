@@ -37,6 +37,8 @@ import {
 import { InstallAppButton } from '../components/PwaInstall'
 import { PublicIdCopy } from '../components/PublicIdCopy'
 import { useTwaMode } from '../hooks/useTwaMode'
+import { DownloadAccess } from '../components/DownloadAccess'
+import { getCurrentDevicePlatform } from '../lib/platform/downloadAccess'
 
 const stateLabels: Record<RelayConnectionState, string> = {
   connected: 'Conectado',
@@ -669,11 +671,19 @@ export function Settings() {
       {!isTwa && (
         <div className="settings-section">
           <h2>Instalar Cuak</h2>
-          <p>Abre Cuak como una aplicación en este dispositivo.</p>
-          <InstallAppButton />
-          <Link className="button-secondary android-settings-link" to="/descargar">
-            Descargar para Android
-          </Link>
+          {getCurrentDevicePlatform() === 'ios' ? (
+            <DownloadAccess instructionsClassName="settings-footnote">
+              Descargar para Android
+            </DownloadAccess>
+          ) : (
+            <>
+              <p>Abre Cuak como una aplicación en este dispositivo.</p>
+              <InstallAppButton />
+              <DownloadAccess className="button-secondary android-settings-link">
+                Descargar para Android
+              </DownloadAccess>
+            </>
+          )}
         </div>
       )}
       <ModerationSettings />

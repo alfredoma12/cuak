@@ -1,5 +1,6 @@
 import {
   Bell,
+  Download,
   House,
   LogIn,
   LogOut,
@@ -18,6 +19,7 @@ import { usePageRefreshStore } from '../store/pageRefreshStore'
 import { Avatar } from './Avatar'
 import { getProfileDisplayName, getProfilePicture } from '../lib/display/profileText'
 import { useProfiles } from '../hooks/useProfiles'
+import { DownloadAccess } from './DownloadAccess'
 
 const navigation = [
   { label: 'Inicio', to: '/', icon: House },
@@ -99,6 +101,13 @@ export function Sidebar({
       </button>
 
       <div className="sidebar-bottom">
+        <DownloadAccess
+          className="nav-link download-access-link"
+          instructionsClassName="nav-link download-access-instructions"
+        >
+          <Download aria-hidden="true" size={22} strokeWidth={1.7} />
+          <span>Descargar app</span>
+        </DownloadAccess>
         <a
           aria-label="Enviar comentarios"
           className="nav-link feedback-nav-link"

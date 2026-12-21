@@ -32,19 +32,20 @@ describe('recomendación de instalación', () => {
         setItem: (key: string, value: string) => values.set(key, value),
       }
 
-      expect(detectTwaSession('android-app://lat.cuak.twa', false, sessionStorage)).toBe(true)
+      expect(detectTwaSession('android-app://lat.cuak.twa', sessionStorage)).toBe(true)
       expect(values.get(TWA_SESSION_KEY)).toBe('true')
-      expect(detectTwaSession('', false, sessionStorage)).toBe(true)
+      expect(detectTwaSession('', sessionStorage)).toBe(true)
     })
 
-    it('también reconoce el modo standalone', () => {
+    it('no confunde una PWA standalone con una TWA', () => {
       const values = new Map<string, string>()
       const sessionStorage = {
         getItem: (key: string) => values.get(key) ?? null,
         setItem: (key: string, value: string) => values.set(key, value),
       }
 
-      expect(detectTwaSession('', true, sessionStorage)).toBe(true)
+      expect(detectTwaSession('', sessionStorage)).toBe(false)
+      expect(values.get(TWA_SESSION_KEY)).toBe('false')
     })
   })
   afterEach(() => {

@@ -2119,6 +2119,27 @@ a:hover {
   text-decoration: none;
 }
 
+.app-content-download-access {
+  display: inline;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.app-content-download-access:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.download-access-instructions,
+.settings-section > .settings-footnote {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .rules-page a {
   color: var(--accent);
   text-underline-offset: 2px;
@@ -2259,6 +2280,30 @@ a:hover {
 
 .mobile-account-menu-items > button.is-danger {
   color: #e0245e;
+}
+
+.mobile-account-menu-download-access {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  color: var(--ink);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mobile-account-menu-download-instructions {
+  margin: 0;
+  padding: 11px 12px;
+  color: var(--muted);
+  background: var(--surface-soft);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .mobile-account-install .button-secondary {
@@ -2458,6 +2503,75 @@ a:hover {
   color: #a0a8b0;
   font-size: 11px;
   line-height: 1.45;
+}
+
+.auth-download-link {
+  display: block;
+  margin: 13px auto 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.auth-download-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.auth-download-instructions {
+  margin: 13px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.android-availability-notice,
+.ios-pwa-notice {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  margin: 12px;
+  padding: 12px 16px;
+  color: var(--ink);
+  background: #101418;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.android-availability-notice > span {
+  flex: 1 1 auto;
+}
+
+.android-availability-notice .button-secondary {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 13px;
+}
+
+.android-availability-notice .install-dismiss {
+  flex: 0 0 auto;
+}
+
+.ios-pwa-notice {
+  display: block;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+@media (max-width: 560px) {
+  .android-availability-notice {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .android-availability-notice > span {
+    flex: none;
+  }
 }
 
 .auth-unlock {

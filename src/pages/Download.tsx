@@ -5,9 +5,13 @@ import {
   APK_VERSION,
   normalizeHttpsApkUrl,
 } from '../config/android'
+import { useTwaMode } from '../hooks/useTwaMode'
+import { getCurrentDevicePlatform, IOS_PWA_INSTRUCTIONS } from '../lib/platform/downloadAccess'
 
 export function DownloadPage() {
   const [copyMessage, setCopyMessage] = useState('')
+  const isTwa = useTwaMode()
+  const platform = getCurrentDevicePlatform()
   const hasConfiguredUrl = APK_URL.trim().length > 0
   const downloadUrl = hasConfiguredUrl ? normalizeHttpsApkUrl(APK_URL) : null
 
@@ -18,6 +22,30 @@ export function DownloadPage() {
     } catch {
       setCopyMessage('No se pudo copiar. Selecciona el hash y cópialo manualmente.')
     }
+  }
+
+  if (isTwa) return null
+
+  if (platform === 'ios') {
+    return (
+      <article aria-labelledby="download-title" className="rules-page android-download-page">
+        <header className="rules-header">
+          <h1 id="download-title">Instalar Cuak</h1>
+          <p>{IOS_PWA_INSTRUCTIONS}</p>
+        </header>
+      </article>
+    )
+  }
+
+  if (platform === 'other') {
+    return (
+      <article aria-labelledby="download-title" className="rules-page android-download-page">
+        <header className="rules-header">
+          <h1 id="download-title">Descargar Cuak</h1>
+          <p>Abre esta página desde Android o un ordenador para continuar.</p>
+        </header>
+      </article>
+    )
   }
 
   return (
@@ -87,13 +115,6 @@ export function DownloadPage() {
         </aside>
       </section>
 
-      <section className="android-download-section">
-        <h2>iPhone</h2>
-        <p>
-          No hay APK para iPhone. Para instalar Cuak, abre la página en Safari,
-          toca Compartir y elige «Añadir a pantalla de inicio».
-        </p>
-      </section>
     </article>
   )
 }

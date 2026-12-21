@@ -22,7 +22,7 @@ import { useMentionStore } from '../store/mentionStore'
 import { useContacts } from '../hooks/useContacts'
 import { useHomeFeedStore } from '../store/homeFeedStore'
 import { useComposerStore } from '../store/composerStore'
-import { PwaInstallRecommendation } from '../components/PwaInstall'
+import { HomeInstallAccess } from '../components/HomeInstallAccess'
 import { CountryFeedPanel } from '../components/CountryFeedPanel'
 import { COUNTRY_HASHTAGS } from '../lib/nostr/countryTags'
 import { useCountryPreferenceStore } from '../store/countryPreferenceStore'
@@ -327,7 +327,7 @@ export function Home() {
   return (
     <>
       {composerIntent === null && !composerFocused && !composerDraft.trim() && (
-        <PwaInstallRecommendation />
+        <HomeInstallAccess />
       )}
       <header className="feed-header">
         <div className="feed-title-row">

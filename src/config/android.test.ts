@@ -38,10 +38,12 @@ function isAssetLinkDocument(value: unknown): value is AssetLink[] {
 }
 
 describe('configuración Android', () => {
-  it('mantiene vacíos los datos del APK que todavía no existen', () => {
-    expect(APK_URL).toBe('')
-    expect(APK_SHA256).toBe('')
-    expect(APK_VERSION).toBe('')
+  it('valida los datos publicados del APK', () => {
+    expect(APK_URL).toBe('https://github.com/alfredoma12/cuak/releases/download/android-v1.0.0/Cuak.apk')
+    expect(APK_SHA256).toBe('cb9f340f244b16fc41341d6034fbbebf581492c9f86ece128a93100da7254480')
+    expect(APK_VERSION).toBe('1.0.0')
+    expect(normalizeHttpsApkUrl(APK_URL)).toBe(APK_URL)
+    expect(APK_SHA256).toMatch(/^[a-f0-9]{64}$/i)
     expect(PACKAGE_NAME).toBe('lat.cuak.twa')
   })
 

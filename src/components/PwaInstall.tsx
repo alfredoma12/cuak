@@ -30,6 +30,10 @@ const useInstallStore = create<InstallState>((set) => ({
   setInstalled: (installed) => set({ installed }),
 }))
 
+export function usePwaInstallAvailable(): boolean {
+  return useInstallStore((state) => Boolean(state.promptEvent))
+}
+
 export function PwaInstallCoordinator() {
   const setPromptEvent = useInstallStore((state) => state.setPromptEvent)
   const setInstalled = useInstallStore((state) => state.setInstalled)

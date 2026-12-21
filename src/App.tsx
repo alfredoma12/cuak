@@ -43,6 +43,9 @@ import {
 import { useHomeFeedStore } from './store/homeFeedStore'
 import { useProfiles } from './hooks/useProfiles'
 import { updateComposerViewportVariables } from './lib/navigation/composerViewport'
+import { DownloadAccess } from './components/DownloadAccess'
+import { getCurrentDevicePlatform, getDownloadAccessMode } from './lib/platform/downloadAccess'
+import { APK_URL } from './config/android'
 import { useTwaMode } from './hooks/useTwaMode'
 
 const pageTitles: Record<string, string> = {
@@ -314,10 +317,12 @@ function AppLayout() {
               <Link to="/reglas">Reglas y reportes</Link>
               <span aria-hidden="true"> · </span>
               <Link to="/privacidad">Privacidad</Link>
-              {!isTwa && (
+              {getDownloadAccessMode(getCurrentDevicePlatform(), isTwa, APK_URL) && (
                 <>
                   <span aria-hidden="true"> · </span>
-                  <Link to="/descargar">Descargar Android</Link>
+                  <DownloadAccess className="app-content-download-access">
+                    Descargar app
+                  </DownloadAccess>
                 </>
               )}
             </footer>
