@@ -17,6 +17,7 @@ const Explore = lazy(() => import('./pages/Explore').then((module) => ({ default
 const NotificationsPage = lazy(() => import('./pages/Notifications').then((module) => ({ default: module.NotificationsPage })))
 const RulesPage = lazy(() => import('./pages/Rules').then((module) => ({ default: module.RulesPage })))
 const PrivacyPage = lazy(() => import('./pages/Privacy').then((module) => ({ default: module.PrivacyPage })))
+const DownloadPage = lazy(() => import('./pages/Download').then((module) => ({ default: module.DownloadPage })))
 import { RelayConnectionMonitor } from './hooks/useRelayMonitor'
 import { disposeAuthSession, useAuthStore } from './store/authStore'
 import { useComposerStore, type ComposerIntent } from './store/composerStore'
@@ -42,16 +43,19 @@ import {
 import { useHomeFeedStore } from './store/homeFeedStore'
 import { useProfiles } from './hooks/useProfiles'
 import { updateComposerViewportVariables } from './lib/navigation/composerViewport'
+import { useTwaMode } from './hooks/useTwaMode'
 
 const pageTitles: Record<string, string> = {
   '/explorar': 'Explorar',
   '/notificaciones': 'Notificaciones',
   '/reglas': 'Reglas de Cuak',
   '/privacidad': 'Privacidad',
+  '/descargar': 'Descargar Cuak',
 }
 
 function AppLayout() {
   const { pathname } = useLocation()
+  const isTwa = useTwaMode()
   const homeTab = useHomeFeedStore((state) => state.activeTab)
   const refreshKey = getPageRefreshKey(pathname, homeTab)
   const session = useAuthStore((state) => state.session)
@@ -215,7 +219,8 @@ function AppLayout() {
     !readOnly &&
     pathname !== '/ajustes' &&
     pathname !== '/reglas' &&
-    pathname !== '/privacidad'
+    pathname !== '/privacidad' &&
+    pathname !== '/descargar'
   ) {
     return (
       <AuthScreen
@@ -296,6 +301,7 @@ function AppLayout() {
                 <Route path="/ajustes" element={<Settings />} />
                 <Route path="/reglas" element={<RulesPage />} />
                 <Route path="/privacidad" element={<PrivacyPage />} />
+                <Route path="/descargar" element={<DownloadPage />} />
                 <Route path="/nota/:id" element={<Thread />} />
                 <Route path="/perfil" element={<ProfilePage />} />
                 <Route path="/perfil/:id" element={<ProfilePage />} />
@@ -308,6 +314,12 @@ function AppLayout() {
               <Link to="/reglas">Reglas y reportes</Link>
               <span aria-hidden="true"> · </span>
               <Link to="/privacidad">Privacidad</Link>
+              {!isTwa && (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <Link to="/descargar">Descargar Android</Link>
+                </>
+              )}
             </footer>
           </main>
           <RightRail />

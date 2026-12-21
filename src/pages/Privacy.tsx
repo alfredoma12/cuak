@@ -31,6 +31,14 @@ export function PrivacyPage() {
         </p>
       </section>
       <section>
+        <h2>Descarga para Android</h2>
+        <p>
+          El APK puede descargarse desde un servicio externo. Si se aloja en
+          GitHub Releases, GitHub recibirá la dirección IP de quien descarga el
+          archivo, de acuerdo con sus propias políticas.
+        </p>
+      </section>
+      <section>
         <h2>Comprobaciones y búsquedas</h2>
         <p>
           Al comprobar un nombre verificado, Cuak contacta el dominio asociado; al

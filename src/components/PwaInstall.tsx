@@ -9,6 +9,7 @@ import {
   markAppInstalled,
   shouldShowInstallRecommendation,
 } from '../lib/pwa/installRecommendation'
+import { useTwaMode } from '../hooks/useTwaMode'
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>
@@ -77,6 +78,7 @@ function isIosSafari(): boolean {
 }
 
 export function InstallAppButton() {
+  const isTwa = useTwaMode()
   const promptEvent = useInstallStore((state) => state.promptEvent)
   const setPromptEvent = useInstallStore((state) => state.setPromptEvent)
   const [guidance, setGuidance] = useState('')
@@ -107,6 +109,8 @@ export function InstallAppButton() {
     )
   }
 
+  if (isTwa) return null
+
   return (
     <div>
       <button className="button-secondary" onClick={() => void install()} type="button">
@@ -122,6 +126,7 @@ export function PwaInstallRecommendation({
 }: {
   locked?: boolean
 }) {
+  const isTwa = useTwaMode()
   const promptEvent = useInstallStore((state) => state.promptEvent)
   const setPromptEvent = useInstallStore((state) => state.setPromptEvent)
   const installed = useInstallStore((state) => state.installed)
@@ -145,7 +150,7 @@ export function PwaInstallRecommendation({
     if (isAppInstalled() && !installed) setInstalled(true)
   }, [installed, setInstalled])
 
-  if (!visible) return null
+  if (isTwa || !visible) return null
 
   async function install() {
     if (isInAppBrowser()) {

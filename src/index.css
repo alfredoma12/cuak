@@ -2036,6 +2036,89 @@ a:hover {
   padding-left: 22px;
 }
 
+.android-download-section {
+  display: grid;
+  gap: 12px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.android-download-section h2,
+.android-download-section h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.android-download-section h3 {
+  font-size: 14px;
+}
+
+.android-download-section p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.android-download-button {
+  justify-self: start;
+  text-decoration: none;
+}
+
+.android-download-details {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.android-download-details dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.android-download-details dd {
+  margin: 3px 0 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.android-download-hash {
+  overflow-wrap: anywhere;
+}
+
+.android-download-command {
+  display: block;
+  max-width: 100%;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.android-download-warning {
+  padding: 14px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+}
+
+.android-download-warning strong {
+  display: block;
+  margin-bottom: 5px;
+}
+
+.android-settings-link {
+  display: inline-flex;
+  margin-top: 8px;
+  text-decoration: none;
+}
+
 .rules-page a {
   color: var(--accent);
   text-underline-offset: 2px;

@@ -8,6 +8,7 @@ import {
   isStandaloneMode,
   shouldShowInstallRecommendation,
 } from './installRecommendation'
+import { detectTwaSession, TWA_SESSION_KEY } from './twaDetection'
 
 function createStorage() {
   const values = new Map<string, string>()
@@ -21,6 +22,30 @@ function createStorage() {
 describe('recomendación de instalación', () => {
   beforeEach(() => {
     vi.stubGlobal('localStorage', createStorage())
+  })
+
+  describe('detección de TWA', () => {
+    it('reconoce el referrer Android y conserva el resultado en sessionStorage', () => {
+      const values = new Map<string, string>()
+      const sessionStorage = {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+      }
+
+      expect(detectTwaSession('android-app://lat.cuak.twa', false, sessionStorage)).toBe(true)
+      expect(values.get(TWA_SESSION_KEY)).toBe('true')
+      expect(detectTwaSession('', false, sessionStorage)).toBe(true)
+    })
+
+    it('también reconoce el modo standalone', () => {
+      const values = new Map<string, string>()
+      const sessionStorage = {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+      }
+
+      expect(detectTwaSession('', true, sessionStorage)).toBe(true)
+    })
   })
   afterEach(() => {
     vi.unstubAllGlobals()

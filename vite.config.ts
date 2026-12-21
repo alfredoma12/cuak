@@ -15,6 +15,7 @@ export default defineConfig(() => {
         injectRegister: 'script-defer',
         includeAssets: ['pato.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'apple-touch-icon.png', 'offline.html'],
         manifest: {
+          id: '/',
           name: 'Cuak',
           short_name: 'Cuak',
           description: 'Conversaciones abiertas para compartir ideas.',
@@ -33,7 +34,10 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest}'],
           navigateFallback: 'offline.html',
-          navigateFallbackDenylist: [/^\/.*\.(?:js|css|png|jpg|jpeg|gif|webp|svg|ico|json|webmanifest)$/],
+          navigateFallbackDenylist: [
+            /^\/\.well-known\//,
+            /^\/.*\.(?:js|css|png|jpg|jpeg|gif|webp|svg|ico|json|webmanifest)$/,
+          ],
           runtimeCaching: [],
           cleanupOutdatedCaches: true,
           clientsClaim: true,

@@ -36,6 +36,7 @@ import {
 } from '../store/sessionPreferenceStore'
 import { InstallAppButton } from '../components/PwaInstall'
 import { PublicIdCopy } from '../components/PublicIdCopy'
+import { useTwaMode } from '../hooks/useTwaMode'
 
 const stateLabels: Record<RelayConnectionState, string> = {
   connected: 'Conectado',
@@ -45,6 +46,7 @@ const stateLabels: Record<RelayConnectionState, string> = {
 }
 
 export function Settings() {
+  const isTwa = useTwaMode()
   const relays = useRelayStore((state) => state.relays)
   const readRelays = useRelayStore((state) => state.readRelays)
   const writeRelays = useRelayStore((state) => state.writeRelays)
@@ -664,11 +666,16 @@ export function Settings() {
         <p>Cuéntanos qué funciona bien y qué podemos mejorar.</p>
         <FeedbackLink className="button-secondary" />
       </div>
-      <div className="settings-section">
-        <h2>Instalar Cuak</h2>
-        <p>Abre Cuak como una aplicación en este dispositivo.</p>
-        <InstallAppButton />
-      </div>
+      {!isTwa && (
+        <div className="settings-section">
+          <h2>Instalar Cuak</h2>
+          <p>Abre Cuak como una aplicación en este dispositivo.</p>
+          <InstallAppButton />
+          <Link className="button-secondary android-settings-link" to="/descargar">
+            Descargar para Android
+          </Link>
+        </div>
+      )}
       <ModerationSettings />
     </section>
   )

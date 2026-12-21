@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BookOpen,
+  Download,
   LockKeyhole,
   LogIn,
   LogOut,
@@ -14,6 +15,7 @@ import { useNavigate } from 'react-router-dom'
 import { FEEDBACK_MAILTO } from '../config/feedback'
 import { Avatar } from './Avatar'
 import { InstallAppButton } from './PwaInstall'
+import { useTwaMode } from '../hooks/useTwaMode'
 
 export function MobileAccountMenu({
   displayName,
@@ -29,6 +31,7 @@ export function MobileAccountMenu({
   onLogout: () => void
 }) {
   const navigate = useNavigate()
+  const isTwa = useTwaMode()
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const dialogRef = useRef<HTMLElement>(null)
@@ -182,15 +185,22 @@ export function MobileAccountMenu({
               <button onClick={() => navigateTo('/privacidad')} type="button">
                 <LockKeyhole aria-hidden="true" size={19} />Privacidad
               </button>
+              {!isTwa && (
+                <button onClick={() => navigateTo('/descargar')} type="button">
+                  <Download aria-hidden="true" size={19} />Descargar Android
+                </button>
+              )}
               <a
                 href={FEEDBACK_MAILTO}
                 onClick={() => closeMenu()}
               >
                 <MessageCircle aria-hidden="true" size={19} />Enviar comentarios
               </a>
-              <div className="mobile-account-install">
-                <InstallAppButton />
-              </div>
+              {!isTwa && (
+                <div className="mobile-account-install">
+                  <InstallAppButton />
+                </div>
+              )}
               {signedIn ? (
                 <button
                   className="is-danger"

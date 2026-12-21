@@ -57,3 +57,17 @@ npm run preview
 La aplicación puede instalarse en dispositivos compatibles. Sin conexión se
 muestra una página de respaldo; las publicaciones y otros datos en vivo requieren
 conexión.
+
+## Publicar una nueva versión del APK
+
+1. Genera el paquete Android de Cuak como TWA con PWABuilder.
+2. Firma cada versión con la misma clave de firma. Sin esa clave no podrás
+   actualizar una instalación existente.
+3. Calcula el SHA-256 del APK con `certutil -hashfile archivo.apk SHA256` en
+   Windows o `shasum -a 256 archivo.apk` en Mac/Linux.
+4. Crea una publicación en GitHub Releases y sube únicamente el archivo `.apk`.
+5. Actualiza `APK_URL`, `APK_SHA256` y `APK_VERSION` en
+   [`src/config/android.ts`](./src/config/android.ts).
+
+**La clave de firma nunca debe añadirse al repositorio ni a una publicación.**
+Los archivos de claves y `signing-key-info.txt` están excluidos por `.gitignore`.

@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "lat.cuak.twa",
+    "sha256_cert_fingerprints": ["B4:39:0A:C3:B0:AF:A5:50:51:06:2D:FA:8D:4D:71:DB:C3:A4:46:87:D7:77:18:D0:0F:23:4E:F6:05:8E:14:90"]
+  }
+}]
