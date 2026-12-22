@@ -35,6 +35,25 @@
   --hover-strong: rgb(231 233 234 / 8%);
 }
 
+.frame-protection-notice {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+  color: var(--ink);
+  background: var(--surface);
+  text-align: center;
+}
+
+.frame-protection-notice p {
+  margin: 0;
+  font-size: 15px;
+}
+
+.frame-protection-notice a {
+  color: var(--accent);
+}
+
 .cuak-hashtag-callout {
   display: inline-flex;
   margin-top: 12px;
