@@ -69,7 +69,7 @@ export function Explore() {
   )
   const trendLanguage = usePrivacyPreferenceStore((state) => state.trendLanguage)
   const myCountry = useCountryPreferenceStore((state) => state.myCountry)
-  const [countryView, setCountryView] = useState<'latinAmerica' | 'myCountry' | null>(null)
+  const [countryView, setCountryView] = useState<'latinAmerica' | 'myCountry' | null>('latinAmerica')
   const setHomeFeedTab = useHomeFeedStore((state) => state.setActiveTab)
   const selectedCountry = COUNTRY_HASHTAGS.find((country) => country.code === myCountry)
   const exploreCountryTags = countryView === 'myCountry'
@@ -315,18 +315,14 @@ export function Explore() {
         <>
         <div aria-label="Feeds disponibles" className="country-explore-tabs" role="tablist">
           <button
-            aria-description="Notas de todo el mundo en cualquier idioma, sin filtro de país"
-            aria-label="Abrir feed Mundo"
-            aria-selected={false}
-            className="country-navigation-tab"
-            onClick={() => {
-              setHomeFeedTab('world')
-              navigate('/')
-            }}
+            aria-label="Abrir feed Latinoamérica"
+            aria-selected={countryView === 'latinAmerica'}
+            className={`country-navigation-tab${countryView === 'latinAmerica' ? ' is-selected' : ''}`}
+            onClick={() => setCountryView(countryView === 'latinAmerica' ? null : 'latinAmerica')}
             role="tab"
             type="button"
           >
-            Mundo
+            Latinoamérica
           </button>
           <button
             aria-label="Abrir feed Siguiendo"
@@ -342,16 +338,22 @@ export function Explore() {
             Siguiendo
           </button>
           <button
-            aria-selected={countryView === 'latinAmerica'}
-            className={countryView === 'latinAmerica' ? 'is-selected' : ''}
-            onClick={() => setCountryView(countryView === 'latinAmerica' ? null : 'latinAmerica')}
+            aria-description="Notas de todo el mundo en cualquier idioma, sin filtro de país"
+            aria-label="Abrir feed Mundo"
+            aria-selected={false}
+            className="country-navigation-tab"
+            onClick={() => {
+              setHomeFeedTab('world')
+              navigate('/')
+            }}
             role="tab"
             type="button"
           >
-            Latinoamérica
+            Mundo
           </button>
           {myCountry && (
             <button
+              aria-label="Abrir feed Mi país"
               aria-selected={countryView === 'myCountry'}
               className={countryView === 'myCountry' ? 'is-selected' : ''}
               onClick={() => setCountryView(countryView === 'myCountry' ? null : 'myCountry')}
@@ -365,7 +367,12 @@ export function Explore() {
         {countryView && (
           <CountryFeedPanel
             followHashtag={countryView === 'myCountry' ? selectedCountry?.primary : undefined}
+            onBrowseWorld={() => {
+              setHomeFeedTab('world')
+              navigate('/')
+            }}
             refreshKey="explore"
+            showLatinAmericaHint={countryView === 'latinAmerica'}
             tags={exploreCountryTags}
             title={countryView === 'latinAmerica' ? 'Latinoamérica' : 'Mi país'}
           />

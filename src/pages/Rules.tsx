@@ -37,6 +37,14 @@ export function RulesPage() {
         </p>
       </section>
       <section>
+        <h2>Feeds y hashtags</h2>
+        <p>
+          Latinoamérica reúne notas que usan hashtags de país; Mundo muestra notas
+          de todo el mundo sin ese filtro. La disponibilidad depende de los hashtags
+          que añadan las personas al publicar.
+        </p>
+      </section>
+      <section>
         <h2>Cómo reportar</h2>
         <p>
           Abre el menú de una publicación o perfil y elige «Reportar». El reporte es

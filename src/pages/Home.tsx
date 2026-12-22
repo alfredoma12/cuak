@@ -67,7 +67,7 @@ export function Home() {
     [activeTab, myCountry],
   )
   useEffect(() => {
-    if (activeTab === 'myCountry' && !myCountry) setActiveTab('world')
+    if (activeTab === 'myCountry' && !myCountry) setActiveTab('latinAmerica')
   }, [activeTab, myCountry, setActiveTab])
   const followedTagFeed = useCountryHashtagFeed(
     followedHashtags,
@@ -336,18 +336,19 @@ export function Home() {
             <span className="sample-label">PUBLICACIONES RECIENTES</span>
           </div>
         </div>
-        <div aria-label="Tipo de feed" className="feed-tabs" role="tablist">
+        <div aria-label="Feeds disponibles" className="feed-tabs" role="tablist">
           <button
-            aria-description="Notas de todo el mundo en cualquier idioma, sin filtro de país"
-            aria-selected={activeTab === 'world'}
-            className={`feed-tab${activeTab === 'world' ? ' is-selected' : ''}`}
-            onClick={() => refreshActiveTab('world')}
+            aria-label="Abrir feed Latinoamérica"
+            aria-selected={activeTab === 'latinAmerica'}
+            className={`feed-tab${activeTab === 'latinAmerica' ? ' is-selected' : ''}`}
+            onClick={() => refreshActiveTab('latinAmerica')}
             role="tab"
             type="button"
           >
-            Mundo
+            Latinoamérica
           </button>
           <button
+            aria-label="Abrir feed Siguiendo"
             aria-selected={activeTab === 'following'}
             className={`feed-tab${activeTab === 'following' ? ' is-selected' : ''}`}
             onClick={() => refreshActiveTab('following')}
@@ -357,16 +358,19 @@ export function Home() {
             Siguiendo
           </button>
           <button
-            aria-selected={activeTab === 'latinAmerica'}
-            className={`feed-tab${activeTab === 'latinAmerica' ? ' is-selected' : ''}`}
-            onClick={() => refreshActiveTab('latinAmerica')}
+            aria-description="Notas de todo el mundo en cualquier idioma, sin filtro de país"
+            aria-label="Abrir feed Mundo"
+            aria-selected={activeTab === 'world'}
+            className={`feed-tab${activeTab === 'world' ? ' is-selected' : ''}`}
+            onClick={() => refreshActiveTab('world')}
             role="tab"
             type="button"
           >
-            Latinoamérica
+            Mundo
           </button>
           {myCountry && (
             <button
+              aria-label="Abrir feed Mi país"
               aria-selected={activeTab === 'myCountry'}
               className={`feed-tab${activeTab === 'myCountry' ? ' is-selected' : ''}`}
               onClick={() => refreshActiveTab('myCountry')}
@@ -388,7 +392,9 @@ export function Home() {
           followHashtag={activeTab === 'myCountry'
             ? COUNTRY_HASHTAGS.find((country) => country.code === myCountry)?.primary
             : undefined}
+          onBrowseWorld={() => setActiveTab('world')}
           refreshKey={`home:${activeTab}`}
+          showLatinAmericaHint={activeTab === 'latinAmerica'}
           tags={countryFeedTags}
           title={activeTab === 'latinAmerica' ? 'Latinoamérica' : 'Mi país'}
         />

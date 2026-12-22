@@ -1414,8 +1414,8 @@ export function AuthScreen({
                 <>
                   <h2>Ya puedes empezar</h2>
                   <p className="auth-muted">
-                    Puedes usar #cuak para encontrar a otras personas y añadir el
-                    hashtag de tu país si quieres. Ninguno se añadirá automáticamente.
+                    Latinoamérica reúne notas con hashtags de país. También puedes
+                    usar Mundo o seguir cuentas; ningún hashtag se añadirá automáticamente.
                   </p>
                   <button
                     className="button-secondary welcome-hashtag-link"

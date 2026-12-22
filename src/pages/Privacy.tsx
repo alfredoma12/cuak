@@ -13,6 +13,11 @@ export function PrivacyPage() {
           datos temporales de la aplicación y una copia cifrada de tu clave secreta.
           La clave descifrada no se guarda en el navegador ni en la copia de conexión.
         </p>
+        <p>
+          El país elegido en Ajustes y los hashtags que sigues se guardan como
+          preferencias locales. Latinoamérica y Mi país consultan notas que incluyen
+          esos hashtags; elegir un país no publica esa preferencia automáticamente.
+        </p>
       </section>
       <section>
         <h2>Publicaciones y conexión</h2>

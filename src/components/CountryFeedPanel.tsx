@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { CircleAlert, LoaderCircle } from 'lucide-react'
 import { Virtuoso } from 'react-virtuoso'
 import type { Event } from 'nostr-tools/pure'
@@ -63,11 +64,15 @@ export function CountryFeedPanel({
   title,
   followHashtag,
   refreshKey,
+  showLatinAmericaHint = false,
+  onBrowseWorld,
 }: {
   tags: string[]
   title: string
   followHashtag?: string
   refreshKey?: string
+  showLatinAmericaHint?: boolean
+  onBrowseWorld?: () => void
 }) {
   const feed = useCountryHashtagFeed(tags, true)
   const refresh = useCallback(async () => feed.refreshFirstPage(), [feed.refreshFirstPage])
@@ -204,6 +209,12 @@ export function CountryFeedPanel({
           )}
           <div aria-hidden="true" className="feed-end-sentinel" ref={endRef} />
         </section>
+      )}
+      {feed.isSuccess && showLatinAmericaHint && feed.events.length < 10 && onBrowseWorld && (
+        <p className="country-feed-note">
+          Latinoamérica se llena con los hashtags de país. Mira también{' '}
+          <Link onClick={onBrowseWorld} to="/">Mundo</Link>.
+        </p>
       )}
     </section>
   )

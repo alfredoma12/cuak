@@ -20,8 +20,10 @@ cambiar la dirección, configura `VITE_FEEDBACK_EMAIL` o
 `VITE_MODERATION_LEGAL_CONTACT`. El contacto predeterminado está definido en
 [`src/config/contact.ts`](./src/config/contact.ts).
 
-La pestaña **Mundo** reúne notas de todo el mundo, en cualquier idioma y sin
-filtro de país.
+**Latinoamérica** es el feed inicial y reúne notas que incluyen hashtags de
+país. **Mundo** muestra notas de todo el mundo, en cualquier idioma y sin
+filtro de país; **Siguiendo** reúne publicaciones de las cuentas que sigues.
+Si eliges un país en Ajustes, también aparece la pestaña **Mi país**.
 
 ## Ejecutar en tu equipo
 
