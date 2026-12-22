@@ -158,7 +158,7 @@ export async function processImageData(
         return { blob, mime: blob.type, width, height }
       }
     }
-    throw new Error('La imagen procesada supera 5 MB. Prueba con una imagen más pequeña.')
+    throw new Error('La imagen procesada supera 5 MB. Elige una imagen más pequeña.')
   } finally {
     image.close()
   }

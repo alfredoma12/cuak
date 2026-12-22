@@ -65,7 +65,7 @@ export function validateImageOutputSize(size: number): void {
     throw new Error('No se pudo procesar la imagen.')
   }
   if (size > MAX_IMAGE_OUTPUT_BYTES) {
-    throw new Error('La imagen procesada supera 5 MB. Prueba con una imagen más pequeña.')
+    throw new Error('La imagen procesada supera 5 MB. Elige una imagen más pequeña.')
   }
 }
 

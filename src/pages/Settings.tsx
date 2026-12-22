@@ -584,7 +584,7 @@ export function Settings() {
         )}
         <p className="settings-footnote">
           Se usa primero el servidor principal de imágenes: {mediaServers[0]?.url ?? 'ninguno'}.
-          Si falla, Cuak prueba los siguientes.
+          Si no responde, Cuak continúa con los siguientes.
         </p>
       </div>
       <div className="settings-section">
@@ -664,7 +664,7 @@ export function Settings() {
         <Link className="button-secondary" to="/privacidad">Abrir privacidad</Link>
       </div>
       <div className="settings-section">
-        <h2>Comentarios</h2>
+        <h2>Contacto y comentarios</h2>
         <p>Cuéntanos qué funciona bien y qué podemos mejorar.</p>
         <FeedbackLink className="button-secondary" />
       </div>

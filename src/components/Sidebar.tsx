@@ -109,13 +109,13 @@ export function Sidebar({
           <span>Descargar app</span>
         </DownloadAccess>
         <a
-          aria-label="Enviar comentarios"
+          aria-label="Contacto y comentarios"
           className="nav-link feedback-nav-link"
           href={FEEDBACK_MAILTO}
-          title="Enviar comentarios"
+          title="Contacto y comentarios"
         >
           <MessageCircle aria-hidden="true" size={22} strokeWidth={1.7} />
-          <span>Enviar comentarios</span>
+          <span>Contacto y comentarios</span>
         </a>
         {session ? (
           <div className="account-row">

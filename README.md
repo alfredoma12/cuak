@@ -14,7 +14,7 @@ personas y conversar. Puedes explorar sin cuenta o crear una Cuenta de Cuak.
 
 ## Comentarios
 
-Usa «Enviar comentarios» dentro de la aplicación para abrir un correo nuevo.
+Usa «Contacto y comentarios» dentro de la aplicación para abrir un correo nuevo.
 La aplicación no adjunta ni envía información personal automáticamente. Para
 cambiar la dirección, configura `VITE_FEEDBACK_EMAIL` o
 `VITE_MODERATION_LEGAL_CONTACT`. El contacto predeterminado está definido en

@@ -35,19 +35,6 @@
   --hover-strong: rgb(231 233 234 / 8%);
 }
 
-.trial-notice {
-  margin: 0;
-  padding: 8px 14px;
-  color: var(--muted);
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
-  text-align: center;
-}
-
-.trial-notice a {
-  color: var(--accent);
-}
-
 .cuak-hashtag-callout {
   display: inline-flex;
   margin-top: 12px;

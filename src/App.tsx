@@ -27,7 +27,6 @@ import { useNotifications } from './hooks/useNotifications'
 import { useMuteListSync } from './hooks/useMuteListSync'
 import { useQueryClient } from '@tanstack/react-query'
 import { PwaStatus } from './components/PwaStatus'
-import { FeedbackLink } from './components/FeedbackLink'
 import {
   clearSavedSessionKeys,
   clearAuthSessionHint,
@@ -273,9 +272,6 @@ function AppLayout() {
               }}
               onLogout={onLogout}
             />
-            <p className="trial-notice">
-              Versión de prueba · <FeedbackLink />
-            </p>
             {session && !session.backupConfirmed && (
               <div className="backup-reminder" role="alert">
                 <LockKeyhole aria-hidden="true" size={17} />

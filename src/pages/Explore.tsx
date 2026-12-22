@@ -271,7 +271,7 @@ export function Explore() {
             </section>
           )}
           {!search.isDebouncing && search.isSuccess && searchData?.supported && activeTab === 'posts' && searchData.events.length === 0 && (
-            <section className="feed-state"><h2>No se encontraron publicaciones</h2><p>Prueba con otros términos.</p></section>
+            <section className="feed-state"><h2>No se encontraron publicaciones</h2><p>Usa otros términos de búsqueda.</p></section>
           )}
           {!search.isDebouncing && search.isSuccess && searchData?.supported && activeTab === 'posts' && searchData.events.length > 0 && (
             <SearchPostResults events={searchData.events} onRequireAuth={() => useAuthStore.setState({ readOnly: false })} />
@@ -590,7 +590,7 @@ function HashtagResults({
         </section>
       )}
       {feed.isSuccess && feed.events.length === 0 && (
-        <section className="feed-state"><h2>No hay publicaciones para #{tag}</h2><p>Prueba otra tendencia o vuelve más tarde.</p></section>
+        <section className="feed-state"><h2>No hay publicaciones para #{tag}</h2><p>Elige otra tendencia o vuelve más tarde.</p></section>
       )}
       {feed.events.length > 0 && (
         <section aria-label={`Publicaciones con el hashtag ${tag}`} className="virtual-post-list">
