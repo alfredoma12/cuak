@@ -1761,6 +1761,12 @@ a:hover {
   font-weight: 750;
 }
 
+.settings-header .settings-version {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .settings-section {
   padding: 18px 16px;
 }

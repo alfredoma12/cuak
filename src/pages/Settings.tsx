@@ -39,6 +39,7 @@ import { PublicIdCopy } from '../components/PublicIdCopy'
 import { useTwaMode } from '../hooks/useTwaMode'
 import { DownloadAccess } from '../components/DownloadAccess'
 import { getCurrentDevicePlatform } from '../lib/platform/downloadAccess'
+import packageMetadata from '../../package.json'
 
 const stateLabels: Record<RelayConnectionState, string> = {
   connected: 'Conectado',
@@ -322,6 +323,7 @@ export function Settings() {
     <section aria-labelledby="settings-title" className="settings-page">
       <header className="settings-header">
         <h1 id="settings-title">Ajustes</h1>
+        <p className="settings-version">Versión {packageMetadata.version}</p>
       </header>
       {session && (
         <div className="settings-section account-id-section">
