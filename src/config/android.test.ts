@@ -67,4 +67,12 @@ describe('configuración Android', () => {
       .toBe('https://downloads.example/cuak.apk')
     expect(normalizeHttpsApkUrl('http://downloads.example/cuak.apk')).toBeNull()
   })
+
+  it.each([
+    'javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'vbscript:msgbox(1)',
+  ])('rechaza el esquema hostil %s en el enlace del APK', (url) => {
+    expect(normalizeHttpsApkUrl(url)).toBeNull()
+  })
 })

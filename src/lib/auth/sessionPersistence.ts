@@ -29,8 +29,24 @@ export interface RemoteSessionRecord {
   bunkerPointer?: BunkerPointer
 }
 
+export interface RestoredRemoteSessionRecord extends Omit<RemoteSessionRecord, 'clientKey'> {
+  clientKey: Uint8Array
+}
+
 function isAuthMethod(value: unknown): value is AuthMethod {
   return value === 'local' || value === 'nip07' || value === 'nip46'
+}
+
+function isBunkerPointer(value: unknown): value is BunkerPointer {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const pointer = value as Record<string, unknown>
+  return (
+    typeof pointer.pubkey === 'string' &&
+    /^[0-9a-f]{64}$/i.test(pointer.pubkey) &&
+    Array.isArray(pointer.relays) &&
+    pointer.relays.every((relay) => typeof relay === 'string') &&
+    (pointer.secret === null || typeof pointer.secret === 'string')
+  )
 }
 
 export function readAuthSessionHint(): AuthSessionHint | null {
@@ -187,12 +203,28 @@ export async function restoreRememberedPrivateKey(
   const key = await getRecord<CryptoKey>(LOCAL_KEY_RECORD)
   const sealed = await getRecord<SealedRecord>(LOCAL_CIPHER_RECORD)
   if (!key || !sealed) return null
-  const value = await unsealJson<{ pubkey: string; privateKey: number[] }>(key, sealed)
-  if (value.pubkey !== expectedPubkey || value.privateKey.length !== 32) {
-    value.privateKey.fill(0)
-    throw new Error('La sesión guardada no coincide con esta cuenta.')
+  const value = await unsealJson<unknown>(key, sealed)
+  let serializedKey: unknown
+  try {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      throw new Error('La sesión guardada no coincide con esta cuenta.')
+    }
+    const record = value as Record<string, unknown>
+    serializedKey = record.privateKey
+    if (
+      record.pubkey !== expectedPubkey ||
+      !Array.isArray(serializedKey) ||
+      serializedKey.length !== 32 ||
+      serializedKey.some((byte) =>
+        !Number.isInteger(byte) || byte < 0 || byte > 255,
+      )
+    ) {
+      throw new Error('La sesión guardada no coincide con esta cuenta.')
+    }
+    return Uint8Array.from(serializedKey)
+  } finally {
+    if (Array.isArray(serializedKey)) serializedKey.fill(0)
   }
-  return Uint8Array.from(value.privateKey)
 }
 
 export async function deleteRememberedPrivateKey(): Promise<void> {
@@ -200,13 +232,14 @@ export async function deleteRememberedPrivateKey(): Promise<void> {
 }
 
 export async function saveRemoteSession(record: RemoteSessionRecord): Promise<void> {
-  const key = await crypto.subtle.generateKey(
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt'],
-  )
+  let key: CryptoKey
   let sealed: SealedRecord
   try {
+    key = await crypto.subtle.generateKey(
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt'],
+    )
     sealed = await sealJson(key, record)
   } finally {
     record.clientKey.fill(0)
@@ -217,31 +250,75 @@ export async function saveRemoteSession(record: RemoteSessionRecord): Promise<vo
   ])
 }
 
-export async function restoreRemoteSession(): Promise<RemoteSessionRecord | null> {
+export async function restoreRemoteSession(): Promise<RestoredRemoteSessionRecord | null> {
   const key = await getRecord<CryptoKey>(REMOTE_KEY_RECORD)
   const sealed = await getRecord<SealedRecord>(REMOTE_CIPHER_RECORD)
   if (!key || !sealed) return null
-  const value = await unsealJson<RemoteSessionRecord>(key, sealed)
-  if (
-    typeof value.uri !== 'string' ||
-    !/^[0-9a-f]{64}$/i.test(value.pubkey) ||
-    !Array.isArray(value.relays) ||
-    !Array.isArray(value.clientKey) ||
-    value.clientKey.length !== 32 ||
-    value.clientKey.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255) ||
-    (value.bunkerPointer !== undefined &&
-      (!/^[0-9a-f]{64}$/i.test(value.bunkerPointer.pubkey) ||
-        !Array.isArray(value.bunkerPointer.relays) ||
-        (value.bunkerPointer.secret !== null &&
-          typeof value.bunkerPointer.secret !== 'string')))
-  ) {
-    throw new Error('La conexión guardada no es válida.')
+  const decoded = await unsealJson<unknown>(key, sealed)
+  let serializedClientKey: unknown
+  try {
+    if (typeof decoded !== 'object' || decoded === null || Array.isArray(decoded)) {
+      throw new Error('La conexión guardada no es válida.')
+    }
+    const value = decoded as Record<string, unknown>
+    serializedClientKey = value.clientKey
+    if (
+      typeof value.uri !== 'string' ||
+      typeof value.pubkey !== 'string' ||
+      !/^[0-9a-f]{64}$/i.test(value.pubkey) ||
+      !Array.isArray(value.relays) ||
+      !value.relays.every((relay) => typeof relay === 'string') ||
+      !Array.isArray(serializedClientKey) ||
+      serializedClientKey.length !== 32 ||
+      serializedClientKey.some((byte) =>
+        !Number.isInteger(byte) || byte < 0 || byte > 255,
+      ) ||
+      (value.bunkerPointer !== undefined && !isBunkerPointer(value.bunkerPointer))
+    ) {
+      throw new Error('La conexión guardada no es válida.')
+    }
+    const record: RestoredRemoteSessionRecord = {
+      uri: value.uri,
+      pubkey: value.pubkey,
+      relays: value.relays,
+      clientKey: Uint8Array.from(serializedClientKey),
+      ...(value.bunkerPointer === undefined
+        ? {}
+        : { bunkerPointer: value.bunkerPointer }),
+    }
+    return record
+  } finally {
+    if (Array.isArray(serializedClientKey)) serializedClientKey.fill(0)
   }
-  return value
 }
 
 export async function deleteRemoteSession(): Promise<void> {
   await deleteRecords([REMOTE_KEY_RECORD, REMOTE_CIPHER_RECORD])
+}
+
+export async function setRemoteSessionPersistence(
+  enabled: boolean,
+  record?: RemoteSessionRecord,
+): Promise<void> {
+  if (!enabled) {
+    record?.clientKey.fill(0)
+    await deleteRemoteSession()
+    return
+  }
+  if (!record) {
+    throw new Error('Faltan los datos para guardar la conexión NIP-46.')
+  }
+  await saveRemoteSession(record)
+}
+
+export async function migrateUnrememberedRemoteSession(): Promise<boolean> {
+  const [key, cipher] = await Promise.all([
+    getRecord<CryptoKey>(REMOTE_KEY_RECORD),
+    getRecord<SealedRecord>(REMOTE_CIPHER_RECORD),
+  ])
+  const hadSavedRecords = key !== undefined || cipher !== undefined
+  if (hadSavedRecords) await deleteRemoteSession()
+  return hadSavedRecords
 }
 
 export async function clearSavedSessionKeys(): Promise<void> {

@@ -1,6 +1,10 @@
+import type { Event } from 'nostr-tools/pure'
+import { isValidSignedEvent } from './validation'
+
 export interface CachedProfile {
   profile: Record<string, unknown> | null
   fetchedAt: number
+  event?: Event
 }
 
 const DATABASE_NAME = 'cuak-public-profiles'
@@ -22,6 +26,37 @@ function openDatabase(): Promise<IDBDatabase> {
   })
 }
 
+function isValidProfileEvent(value: unknown, pubkey: string): value is Event {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const candidate = value as Record<string, unknown>
+  return (
+    typeof candidate.id === 'string' &&
+    /^[0-9a-f]{64}$/i.test(candidate.id) &&
+    candidate.pubkey === pubkey &&
+    candidate.kind === 0 &&
+    typeof candidate.created_at === 'number' &&
+    Number.isSafeInteger(candidate.created_at) &&
+    Array.isArray(candidate.tags) &&
+    candidate.tags.every((tag) =>
+      Array.isArray(tag) && tag.every((part) => typeof part === 'string'),
+    ) &&
+    typeof candidate.content === 'string' &&
+    typeof candidate.sig === 'string' &&
+    isValidSignedEvent(value as Event)
+  )
+}
+
+function parseProfileContent(event: Event): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(event.content)
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : null
+  } catch {
+    return null
+  }
+}
+
 export async function readCachedProfiles(
   pubkeys: string[],
 ): Promise<Record<string, CachedProfile>> {
@@ -39,17 +74,20 @@ export async function readCachedProfiles(
           const value: unknown = request.result
           if (
             typeof value === 'object' &&
-            value !== null &&
-            'profile' in value &&
-            (value.profile === null ||
-              (typeof value.profile === 'object' && !Array.isArray(value.profile))) &&
-            'fetchedAt' in value &&
-            typeof value.fetchedAt === 'number' &&
-            Number.isFinite(value.fetchedAt)
+            value !== null
           ) {
-            profiles[pubkey] = {
-              profile: value.profile as Record<string, unknown> | null,
-              fetchedAt: value.fetchedAt,
+            const cached = value as Record<string, unknown>
+            const fetchedAt = cached.fetchedAt
+            if (typeof fetchedAt === 'number' && Number.isFinite(fetchedAt)) {
+              const profileEvent = isValidProfileEvent(cached.event, pubkey)
+                ? cached.event
+                : undefined
+              if (profileEvent) {
+                const profile = parseProfileContent(profileEvent)
+                if (profile) profiles[pubkey] = { profile, fetchedAt, event: profileEvent }
+              } else if (cached.profile === null) {
+                profiles[pubkey] = { profile: null, fetchedAt }
+              }
             }
           }
           pending -= 1

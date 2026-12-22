@@ -79,18 +79,26 @@ export async function encryptVaultPayload(
     displayName: payload.displayName,
     backupConfirmed: payload.backupConfirmed,
   }
-  const ciphertext = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv: toArrayBuffer(iv) },
-    key,
-    toArrayBuffer(new TextEncoder().encode(JSON.stringify(serializedPayload))),
-  )
+  const plaintextBytes = new TextEncoder().encode(JSON.stringify(serializedPayload))
+  let plaintextBuffer: ArrayBuffer | undefined
+  try {
+    plaintextBuffer = toArrayBuffer(plaintextBytes)
+    const ciphertext = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: toArrayBuffer(iv) },
+      key,
+      plaintextBuffer,
+    )
 
-  return {
-    salt: toBase64(salt),
-    iv: toBase64(iv),
-    ciphertext: toBase64(new Uint8Array(ciphertext)),
-    pubkey: payload.pubkey,
-    displayName: payload.displayName,
+    return {
+      salt: toBase64(salt),
+      iv: toBase64(iv),
+      ciphertext: toBase64(new Uint8Array(ciphertext)),
+      pubkey: payload.pubkey,
+      displayName: payload.displayName,
+    }
+  } finally {
+    plaintextBytes.fill(0)
+    if (plaintextBuffer) new Uint8Array(plaintextBuffer).fill(0)
   }
 }
 
@@ -104,41 +112,45 @@ export async function decryptVaultPayload(
     key,
     toArrayBuffer(fromBase64(vault.ciphertext)),
   )
-
-  let candidate: unknown
+  const plaintextBytes = new Uint8Array(plaintext)
   try {
-    candidate = JSON.parse(new TextDecoder().decode(plaintext))
-  } catch {
-    throw new Error('La llave cifrada no contiene datos válidos.')
-  }
+    let candidate: unknown
+    try {
+      candidate = JSON.parse(new TextDecoder().decode(plaintextBytes))
+    } catch {
+      throw new Error('La llave cifrada no contiene datos válidos.')
+    }
 
-  if (
-    typeof candidate !== 'object' ||
-    candidate === null ||
-    !('privateKey' in candidate) ||
-    typeof candidate.privateKey !== 'string' ||
-    !('pubkey' in candidate) ||
-    typeof candidate.pubkey !== 'string' ||
-    !/^[0-9a-f]{64}$/i.test(candidate.pubkey) ||
-    !('displayName' in candidate) ||
-    typeof candidate.displayName !== 'string' ||
-    !('backupConfirmed' in candidate) ||
-    typeof candidate.backupConfirmed !== 'boolean'
-  ) {
-    throw new Error('La llave cifrada no contiene datos válidos.')
-  }
+    if (
+      typeof candidate !== 'object' ||
+      candidate === null ||
+      !('privateKey' in candidate) ||
+      typeof candidate.privateKey !== 'string' ||
+      !('pubkey' in candidate) ||
+      typeof candidate.pubkey !== 'string' ||
+      !/^[0-9a-f]{64}$/i.test(candidate.pubkey) ||
+      !('displayName' in candidate) ||
+      typeof candidate.displayName !== 'string' ||
+      !('backupConfirmed' in candidate) ||
+      typeof candidate.backupConfirmed !== 'boolean'
+    ) {
+      throw new Error('La llave cifrada no contiene datos válidos.')
+    }
 
-  const privateKey = fromBase64(candidate.privateKey)
-  if (privateKey.length !== 32) {
-    privateKey.fill(0)
-    throw new Error('La llave privada cifrada tiene un formato no válido.')
-  }
+    const privateKey = fromBase64(candidate.privateKey)
+    if (privateKey.length !== 32) {
+      privateKey.fill(0)
+      throw new Error('La llave privada cifrada tiene un formato no válido.')
+    }
 
-  return {
-    privateKey,
-    pubkey: candidate.pubkey,
-    displayName: candidate.displayName,
-    backupConfirmed: candidate.backupConfirmed,
+    return {
+      privateKey,
+      pubkey: candidate.pubkey,
+      displayName: candidate.displayName,
+      backupConfirmed: candidate.backupConfirmed,
+    }
+  } finally {
+    plaintextBytes.fill(0)
   }
 }
 

@@ -37,4 +37,23 @@ describe('avatar compartido', () => {
     expect(blockedExternalImage).toContain('>A</button>')
     expect(blockedExternalImage).not.toContain('<img')
   })
+
+  it.each([
+    'javascript:alert(1)',
+    'data:image/svg+xml,<svg onload=alert(1)>',
+    'vbscript:msgbox(1)',
+  ])('rechaza %s como imagen y escapa un nombre de perfil hostil', (picture) => {
+    const markup = renderToStaticMarkup(
+      <PostAvatar
+        autoLoad
+        className="avatar composer-avatar"
+        name="<img src=x onerror=alert(1)>"
+        picture={picture}
+      />,
+    )
+
+    expect(markup).toContain('&lt;</div>')
+    expect(markup).not.toContain('<img')
+    expect(markup).not.toContain('src=')
+  })
 })

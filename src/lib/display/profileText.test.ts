@@ -1,3 +1,5 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import {
   getProfileDisplayName,
@@ -21,5 +23,17 @@ describe('texto público de perfil', () => {
   it('limpia controles sin quitar los saltos de línea de la biografía', () => {
     expect(sanitizeProfileName('Nombre\u0000\u2066 falso')).toBe('Nombre falso')
     expect(sanitizeProfileBio('Línea uno\nLínea\u202e dos')).toBe('Línea uno\nLínea dos')
+  })
+
+  it('conserva etiquetas hostiles como texto sin convertirlas en HTML', () => {
+    const payload = '<img src=x onerror=alert(1)>'
+    expect(sanitizeProfileName(payload)).toBe(payload)
+    expect(sanitizeProfileBio(payload)).toBe(payload)
+
+    const markup = renderToStaticMarkup(
+      createElement('p', null, sanitizeProfileBio(payload)),
+    )
+    expect(markup).toContain('&lt;img')
+    expect(markup).not.toContain('<img')
   })
 })

@@ -1,3 +1,4 @@
+import { finalizeEvent, type Event } from 'nostr-tools/pure'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readCachedProfiles, writeCachedProfiles } from './profileCache'
 
@@ -72,17 +73,57 @@ afterEach(() => {
 })
 
 describe('caché persistente de perfiles', () => {
-  it('guarda y recupera perfiles públicos por clave', async () => {
+  it('reconstruye el perfil desde el evento kind 0 firmado', async () => {
     const fake = createFakeIndexedDb()
     vi.stubGlobal('indexedDB', fake.factory)
-    const pubkey = 'a'.repeat(64)
+    const event = finalizeEvent({
+      kind: 0,
+      created_at: 1,
+      tags: [],
+      content: JSON.stringify({ name: 'Alfredo' }),
+    }, new Uint8Array(32).fill(5))
+    const pubkey = event.pubkey
     const cached = {
-      profile: { display_name: 'Alfredo' },
+      profile: { name: 'Perfil manipulado' },
       fetchedAt: 123,
+      event,
     }
 
     await writeCachedProfiles({ [pubkey]: cached })
 
-    expect(await readCachedProfiles([pubkey])).toEqual({ [pubkey]: cached })
+    expect(await readCachedProfiles([pubkey])).toEqual({
+      [pubkey]: {
+        profile: { name: 'Alfredo' },
+        fetchedAt: 123,
+        event,
+      },
+    })
+  })
+
+  it('descarta metadatos asociados a un evento kind 0 con firma inválida', async () => {
+    const fake = createFakeIndexedDb()
+    vi.stubGlobal('indexedDB', fake.factory)
+    const signed = finalizeEvent({
+      kind: 0,
+      created_at: 1,
+      tags: [],
+      content: JSON.stringify({ name: 'Alfredo' }),
+    }, new Uint8Array(32).fill(5))
+    const forged: Event = {
+      id: signed.id,
+      pubkey: signed.pubkey,
+      created_at: signed.created_at,
+      kind: signed.kind,
+      tags: signed.tags.map((tag) => [...tag]),
+      content: JSON.stringify({ name: 'Perfil falsificado' }),
+      sig: signed.sig,
+    }
+    fake.records.set(signed.pubkey, {
+      profile: { name: 'Perfil falsificado' },
+      fetchedAt: 123,
+      event: forged,
+    })
+
+    expect(await readCachedProfiles([signed.pubkey])).toEqual({})
   })
 })

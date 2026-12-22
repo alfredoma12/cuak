@@ -52,9 +52,25 @@ export const MODERATION_DEFAULTS = {
   hideUnreadableContent: true,
 } as const
 export const RULES_LAST_UPDATED_ES = '10 de diciembre de 2026'
-export const REPOSITORY_HISTORY_URL =
-  import.meta.env.VITE_REPOSITORY_HISTORY_URL ??
+const DEFAULT_REPOSITORY_HISTORY_URL =
   'https://github.com/search?q=Cuak+Nostr&type=repositories'
+
+export function resolveRepositoryHistoryUrl(value: string | undefined): string {
+  if (value === undefined) return DEFAULT_REPOSITORY_HISTORY_URL
+  try {
+    const url = new URL(value)
+    if (url.protocol === 'https:' && url.hostname && !url.username && !url.password) {
+      return url.href
+    }
+  } catch {
+    throw new Error('VITE_REPOSITORY_HISTORY_URL debe ser una URL HTTPS válida.')
+  }
+  throw new Error('VITE_REPOSITORY_HISTORY_URL debe ser una URL HTTPS válida.')
+}
+
+export const REPOSITORY_HISTORY_URL = resolveRepositoryHistoryUrl(
+  import.meta.env.VITE_REPOSITORY_HISTORY_URL,
+)
 
 export function isValidDeploymentLegalContact(
   value: string | undefined = CONTACT_EMAIL,

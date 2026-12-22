@@ -24,6 +24,7 @@ import { FeedbackLink } from '../components/FeedbackLink'
 import {
   deleteRememberedPrivateKey,
   saveRememberedPrivateKey,
+  setRemoteSessionPersistence,
 } from '../lib/auth/sessionPersistence'
 import {
   getPersistentStorageStatus,
@@ -136,8 +137,8 @@ export function Settings() {
     setSessionPreferenceNotice('')
     try {
       if (enabled) {
-        if (!session?.privateKey) {
-          throw new Error('Esta opción está disponible cuando la clave se guarda en Cuak.')
+        if (!session) {
+          throw new Error('Inicia sesión antes de activar esta opción.')
         }
         let storageStatus: PersistentStorageStatus = 'unsupported'
         let persistenceWarning = ''
@@ -149,7 +150,25 @@ export function Settings() {
             `No se pudo solicitar almacenamiento persistente: ${reason instanceof Error ? reason.message : 'error desconocido'}.`
         }
         setPersistentStorageStatus(storageStatus)
-        await saveRememberedPrivateKey(session.pubkey, session.privateKey)
+        if (session.privateKey) {
+          await saveRememberedPrivateKey(session.pubkey, session.privateKey)
+          await setRemoteSessionPersistence(false)
+        } else if (
+          session.method === 'nip46' &&
+          session.bunkerClientKey &&
+          session.bunkerConnection
+        ) {
+          await deleteRememberedPrivateKey()
+          await setRemoteSessionPersistence(true, {
+            uri: session.bunkerConnection.uri,
+            pubkey: session.pubkey,
+            relays: session.bunkerRelays ?? [],
+            clientKey: Array.from(session.bunkerClientKey),
+            bunkerPointer: session.bunkerConnection.bunkerPointer,
+          })
+        } else {
+          throw new Error('Esta opción requiere una cuenta local o una conexión NIP-46 activa.')
+        }
         setKeepSessionOnDevice(true)
         setSessionPreferenceNotice(
           persistenceWarning ||
@@ -158,7 +177,10 @@ export function Settings() {
               : 'No se concedió almacenamiento persistente; el sistema podría borrar los datos. Cualquiera con acceso a este dispositivo podrá usar tu cuenta.'),
         )
       } else {
-        await deleteRememberedPrivateKey()
+        await Promise.all([
+          deleteRememberedPrivateKey(),
+          setRemoteSessionPersistence(false),
+        ])
         setKeepSessionOnDevice(false)
         setSessionPreferenceNotice('Se quitó el acceso guardado en este dispositivo.')
       }
@@ -166,7 +188,10 @@ export function Settings() {
       let cleanupMessage = ''
       if (enabled) {
         try {
-          await deleteRememberedPrivateKey()
+          await Promise.all([
+            deleteRememberedPrivateKey(),
+            setRemoteSessionPersistence(false),
+          ])
         } catch (cleanupError) {
           cleanupMessage = cleanupError instanceof Error
             ? ` No se pudo borrar el acceso parcial: ${cleanupError.message}`
@@ -338,8 +363,19 @@ export function Settings() {
         <p>El bloqueo por inactividad no elimina la cuenta ni su copia cifrada.</p>
         <label className="settings-toggle">
           <input
-            checked={keepSessionOnDevice && Boolean(session?.privateKey)}
-            disabled={!session?.privateKey}
+            checked={
+              keepSessionOnDevice &&
+              Boolean(
+                session?.privateKey ||
+                  (session?.method === 'nip46' &&
+                    session.bunkerClientKey &&
+                    session.bunkerConnection),
+              )
+            }
+            disabled={
+              !session ||
+              (session.method !== 'local' && session.method !== 'nip46')
+            }
             onChange={(event) =>
               void updateRememberedSession(event.currentTarget.checked)
             }
@@ -348,8 +384,9 @@ export function Settings() {
           <span>Mantener sesión iniciada en este dispositivo</span>
         </label>
         <p className="settings-footnote">
-          Disponible para cuentas con clave guardada en Cuak. Si se activa, cualquiera
-          con acceso a este dispositivo podrá usar tu cuenta.
+          Disponible para cuentas locales y conexiones de firma remota. Si se activa,
+          el acceso se cifra en este dispositivo; cualquiera con acceso al dispositivo
+          podrá usar tu cuenta.
         </p>
         <p className="settings-footnote" role="status">
           Almacenamiento persistente:{' '}

@@ -21,6 +21,26 @@ if (!value || value === legacyContact || !validEmail) {
   process.exit(1)
 }
 
+const repositoryHistoryUrl =
+  process.env.VITE_REPOSITORY_HISTORY_URL
+  ?? fileEnv.VITE_REPOSITORY_HISTORY_URL
+if (repositoryHistoryUrl !== undefined) {
+  let validRepositoryHistoryUrl = false
+  try {
+    const url = new URL(repositoryHistoryUrl)
+    validRepositoryHistoryUrl =
+      url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password
+  } catch {
+    validRepositoryHistoryUrl = false
+  }
+  if (!validRepositoryHistoryUrl) {
+    console.error(
+      'Build detenido: VITE_REPOSITORY_HISTORY_URL debe ser una URL HTTPS válida.',
+    )
+    process.exit(1)
+  }
+}
+
 const officialSource = await import('node:fs/promises').then(({ readFile }) =>
   readFile(new URL('../src/config/official.ts', import.meta.url), 'utf8'),
 )

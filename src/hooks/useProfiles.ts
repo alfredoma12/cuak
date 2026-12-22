@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo } from 'react'
-import { fetchProfiles } from '../lib/nostr/events'
+import { fetchProfiles, type VerifiedProfile } from '../lib/nostr/events'
 import {
   readCachedProfiles,
   writeCachedProfiles,
@@ -34,8 +34,8 @@ async function fetchProfilesInBatches(
   relays: string[],
   pubkeys: string[],
   signal: AbortSignal,
-): Promise<Record<string, Profile>> {
-  const profiles: Record<string, Profile> = {}
+): Promise<Record<string, VerifiedProfile>> {
+  const profiles: Record<string, VerifiedProfile> = {}
   for (let index = 0; index < pubkeys.length; index += PROFILE_BATCH_SIZE) {
     if (signal.aborted) throw new DOMException('Consulta cancelada.', 'AbortError')
     Object.assign(
@@ -94,7 +94,7 @@ export function useProfiles(pubkeys: string[], maxPubkeys = MAX_PROFILE_PUBKEYS)
   const query = useQuery({
     queryKey: profileQueryKey,
     queryFn: ({ signal, client }) => {
-      const current = client.getQueryData<Record<string, Profile>>(profileQueryKey) ?? {}
+      const current = client.getQueryData<Record<string, VerifiedProfile>>(profileQueryKey) ?? {}
       const unanswered = missingPubkeys.filter((pubkey) => !current[pubkey])
       return fetchProfilesInBatches(relays, unanswered, signal)
     },
@@ -115,8 +115,12 @@ export function useProfiles(pubkeys: string[], maxPubkeys = MAX_PROFILE_PUBKEYS)
     queryClient.setQueryData<ProfileCache>(cacheKey, (current) => {
       const next = { ...current }
       for (const pubkey of missingPubkeys) {
-        const profile = query.data[pubkey]
-        const entry = { profile: profile ?? null, fetchedAt }
+        const fetched = query.data[pubkey]
+        const entry: CachedProfile = {
+          profile: fetched?.profile ?? null,
+          fetchedAt,
+          ...(fetched ? { event: fetched.event } : {}),
+        }
         next[pubkey] = entry
         updated[pubkey] = entry
       }
@@ -124,13 +128,15 @@ export function useProfiles(pubkeys: string[], maxPubkeys = MAX_PROFILE_PUBKEYS)
     })
     if (Object.keys(updated).length > 0) {
       void writeCachedProfiles(updated).catch((error: unknown) => {
-        console.warn('[Cuak] No se pudo guardar la caché local de perfiles.', error)
+        if (import.meta.env.DEV) {
+          console.warn('[Cuak] No se pudo guardar la caché local de perfiles.', error)
+        }
       })
     }
   }, [cacheKey, missingPubkeys, query.data, queryClient])
 
   useEffect(() => {
-    if (persistedQuery.error) {
+    if (import.meta.env.DEV && persistedQuery.error) {
       console.warn('[Cuak] No se pudo leer la caché local de perfiles.', persistedQuery.error)
     }
   }, [persistedQuery.error])
@@ -140,7 +146,10 @@ export function useProfiles(pubkeys: string[], maxPubkeys = MAX_PROFILE_PUBKEYS)
     for (const [pubkey, entry] of Object.entries(cachedProfiles ?? EMPTY_PROFILE_CACHE)) {
       if (entry.profile) result[pubkey] = entry.profile
     }
-    return { ...result, ...query.data }
+    for (const [pubkey, entry] of Object.entries(query.data ?? {})) {
+      result[pubkey] = entry.profile
+    }
+    return result
   }, [cachedProfiles, query.data])
 
   const profilePresenceByPubkey = useMemo(() => {

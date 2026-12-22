@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { SimplePool } from 'nostr-tools/pool'
-import type { BunkerSigner } from 'nostr-tools/nip46'
+import type { BunkerPointer, BunkerSigner } from 'nostr-tools/nip46'
 
 export type AuthMethod = 'local' | 'nip07' | 'nip46'
 
@@ -15,6 +15,10 @@ export interface AuthSession {
   bunkerPool?: SimplePool
   bunkerClientKey?: Uint8Array
   bunkerRelays?: string[]
+  bunkerConnection?: {
+    uri: string
+    bunkerPointer?: BunkerPointer
+  }
 }
 
 interface AuthState {

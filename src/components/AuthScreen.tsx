@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowLeft,
   Check,
@@ -29,14 +29,16 @@ import {
   type AuthSessionHint,
   readAuthSessionHint,
   deleteRememberedPrivateKey,
+  migrateUnrememberedRemoteSession,
   saveRememberedPrivateKey,
   restoreRememberedPrivateKey,
   restoreRemoteSession,
   saveAuthSessionHint,
-  saveRemoteSession,
+  setRemoteSessionPersistence,
 } from '../lib/auth/sessionPersistence'
 import { useAuthStore, type AuthSession } from '../store/authStore'
 import { useSessionPreferenceStore } from '../store/sessionPreferenceStore'
+import { disposeBackupDraft, type BackupDraft } from '../lib/auth/backupDraft'
 import { OfficialAccountCard } from './OfficialAccountCard'
 import { DownloadAccess } from './DownloadAccess'
 import { PwaInstallRecommendation } from './PwaInstall'
@@ -70,12 +72,6 @@ declare global {
 
 type AuthView = 'entry' | 'create' | 'existing' | 'import' | 'bunker' | 'backup' | 'welcome'
 type BunkerMode = 'bunker-uri' | 'nostr-connect'
-
-interface BackupDraft {
-  privateKey: Uint8Array
-  password: string
-  displayName: string
-}
 
 const relayHints = ['wss://relay.damus.io', 'wss://nos.lol']
 
@@ -116,6 +112,8 @@ export function AuthScreen({
   const [notice, setNotice] = useState(message)
   const [busy, setBusy] = useState(false)
   const [backupDraft, setBackupDraft] = useState<BackupDraft | null>(null)
+  const backupDraftRef = useRef<BackupDraft | null>(null)
+  backupDraftRef.current = backupDraft
   const [backupCopied, setBackupCopied] = useState(false)
   const [backupDownloaded, setBackupDownloaded] = useState(false)
   const [backupAcknowledged, setBackupAcknowledged] = useState(false)
@@ -129,6 +127,8 @@ export function AuthScreen({
   const [neonGlyphsSupported, setNeonGlyphsSupported] = useState(false)
   const [documentHidden, setDocumentHidden] = useState(false)
   const [restoringSession, setRestoringSession] = useState(false)
+  const [remoteSessionMigrationComplete, setRemoteSessionMigrationComplete] =
+    useState(false)
   const [restoreRequested, setRestoreRequested] = useState(false)
   const [sessionHint, setSessionHint] = useState(() => {
     try {
@@ -147,6 +147,11 @@ export function AuthScreen({
     (!sessionHint || sessionHint.method === 'local')
 
   const hasNip07 = typeof window !== 'undefined' && Boolean(window.nostr)
+
+  useEffect(() => () => {
+    disposeBackupDraft(backupDraftRef.current)
+    backupDraftRef.current = null
+  }, [])
 
   useEffect(() => {
     const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -180,7 +185,42 @@ export function AuthScreen({
   }, [message])
 
   useEffect(() => {
+    let cancelled = false
+    async function migrateUnrememberedSession() {
+      try {
+        if (!keepSessionOnDevice) {
+          const removed = await migrateUnrememberedRemoteSession()
+          if (cancelled) return
+          const hint = sessionHint ?? readAuthSessionHint()
+          if (hint?.method === 'nip46') {
+            clearAuthSessionHint()
+            setSessionHint(null)
+            setNotice(
+              removed
+                ? 'Se eliminó la conexión NIP-46 guardada porque Mantener sesión no estaba activado. Conecta de nuevo para continuar.'
+                : 'La conexión NIP-46 no se guarda en este dispositivo. Conecta de nuevo para continuar.',
+            )
+          } else if (removed) {
+            setNotice('Se eliminó una conexión NIP-46 guardada porque Mantener sesión no estaba activado.')
+          }
+        }
+        if (!cancelled) setRemoteSessionMigrationComplete(true)
+      } catch (reason) {
+        if (!cancelled) {
+          setError(readableError(reason))
+          setNotice('')
+        }
+      }
+    }
+    void migrateUnrememberedSession()
+    return () => {
+      cancelled = true
+    }
+  }, [keepSessionOnDevice, sessionHint])
+
+  useEffect(() => {
     if (
+      !remoteSessionMigrationComplete ||
       view !== 'entry' ||
       (requireUnlock &&
         (!restoreRequested || sessionHint?.method === 'local'))
@@ -202,7 +242,10 @@ export function AuthScreen({
           if (!vault) throw new Error('No se encontró la copia cifrada de esta cuenta.')
           if (!keepSessionOnDevice || !vault.pubkey) return
           const privateKey = await restoreRememberedPrivateKey(vault.pubkey)
-          if (cancelled) return
+          if (cancelled) {
+            privateKey?.fill(0)
+            return
+          }
           if (!privateKey) {
             throw new Error(
               'No se pudo restaurar la clave guardada en este dispositivo. Desbloquea la copia cifrada con tu contraseña o vuelve a entrar con tu clave respaldada.',
@@ -247,7 +290,11 @@ export function AuthScreen({
 
         const saved = await restoreRemoteSession()
         if (!saved) throw new Error('No se encontró la conexión guardada. Vuelve a conectarla.')
-        const clientKey = Uint8Array.from(saved.clientKey)
+        const clientKey = saved.clientKey
+        if (cancelled) {
+          clientKey.fill(0)
+          return
+        }
         const pool = new SimplePool()
         let signer: BunkerSigner | null = null
         try {
@@ -287,6 +334,12 @@ export function AuthScreen({
             bunkerPool: pool,
             bunkerClientKey: clientKey,
             bunkerRelays: saved.relays,
+            bunkerConnection: {
+              uri: saved.uri,
+              ...(saved.bunkerPointer
+                ? { bunkerPointer: saved.bunkerPointer }
+                : {}),
+            },
           })
         } catch (reason) {
           clientKey.fill(0)
@@ -310,6 +363,7 @@ export function AuthScreen({
     }
   }, [
     keepSessionOnDevice,
+    remoteSessionMigrationComplete,
     requireUnlock,
     restoreRequested,
     sessionHint,
@@ -322,7 +376,7 @@ export function AuthScreen({
     if (!backupDraft) return
     let timeout = 0
     const expireBackupFlow = () => {
-      backupDraft.privateKey.fill(0)
+      disposeBackupDraft(backupDraft)
       setBackupDraft(null)
       setView('entry')
       setError('El respaldo expiró por inactividad. Desbloquea tu cuenta para continuar.')
@@ -576,9 +630,13 @@ export function AuthScreen({
       bunkerPool: pool,
       bunkerClientKey: clientKey,
       bunkerRelays: relays,
+      bunkerConnection: {
+        uri,
+        ...(bunkerPointer ? { bunkerPointer } : {}),
+      },
     }
     try {
-      await saveRemoteSession({
+      await setRemoteSessionPersistence(keepSessionOnDevice, {
         uri,
         pubkey: normalizedPubkey,
         relays,
@@ -586,7 +644,11 @@ export function AuthScreen({
         bunkerPointer,
       })
     } catch (reason) {
-      setNotice(`La conexión funcionará, pero no se pudo guardar para la próxima visita: ${readableError(reason)}`)
+      setNotice(
+        keepSessionOnDevice
+          ? `La conexión funcionará, pero no se pudo guardar para la próxima visita: ${readableError(reason)}`
+          : `La conexión funcionará, pero no se pudo borrar un acceso guardado anterior: ${readableError(reason)}`,
+      )
     }
     activateSession(session)
   }
@@ -744,14 +806,16 @@ export function AuthScreen({
         setWelcomeStep(3)
         setView('welcome')
       } else {
+        const sessionPrivateKey = backupDraft.privateKey.slice()
         activateSession({
           pubkey,
           npub: npubEncode(pubkey),
           displayName: backupDraft.displayName,
           method: 'local',
-          privateKey: backupDraft.privateKey,
+          privateKey: sessionPrivateKey,
           backupConfirmed: true,
         })
+        disposeBackupDraft(backupDraft)
         setBackupDraft(null)
       }
     } catch (reason) {
@@ -837,14 +901,16 @@ export function AuthScreen({
   function finishWelcome(destination?: string) {
     if (!backupDraft || !isNewAccountFlow || welcomeStep !== 3) return
     const pubkey = getPublicKey(backupDraft.privateKey)
+    const sessionPrivateKey = backupDraft.privateKey.slice()
     activateSession({
       pubkey,
       npub: npubEncode(pubkey),
       displayName: backupDraft.displayName,
       method: 'local',
-      privateKey: backupDraft.privateKey,
+      privateKey: sessionPrivateKey,
       backupConfirmed: true,
     })
+    disposeBackupDraft(backupDraft)
     setBackupDraft(null)
     setIsNewAccountFlow(false)
     if (destination) window.location.hash = destination

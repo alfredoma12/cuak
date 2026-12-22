@@ -27,6 +27,11 @@ export interface EventEngagements {
   repostEventId?: string
 }
 
+export interface VerifiedProfile {
+  profile: Record<string, unknown>
+  event: Event
+}
+
 export interface ThreadData {
   target: Event
   ancestors: Event[]
@@ -755,7 +760,7 @@ export async function fetchProfiles(
   relays: string[],
   pubkeys: string[],
   signal?: AbortSignal,
-): Promise<Record<string, Record<string, unknown>>> {
+): Promise<Record<string, VerifiedProfile>> {
   const uniquePubkeys = [...new Set(pubkeys.map((pubkey) => pubkey.toLowerCase()))]
   if (uniquePubkeys.length === 0 || relays.length === 0) return {}
   const requestedPubkeys = new Set(uniquePubkeys)
@@ -780,7 +785,7 @@ export async function fetchProfiles(
     for (const event of result.value) {
       if (event.kind !== 10002 || !requestedPubkeys.has(event.pubkey)) continue
       const previous = latestRelayLists.get(event.pubkey)
-      if (!previous || previous.created_at < event.created_at) {
+      if (!previous || isPreferredReplaceableEvent(event, previous)) {
         latestRelayLists.set(event.pubkey, event)
       }
     }
@@ -816,24 +821,33 @@ export async function fetchProfiles(
         continue
       }
       const previous = latest.get(event.pubkey)
-      if (!previous || previous.created_at < event.created_at) {
+      if (!previous || isPreferredReplaceableEvent(event, previous)) {
         latest.set(event.pubkey, event)
       }
     }
   }
 
-  const profiles: Record<string, Record<string, unknown>> = {}
+  const profiles: Record<string, VerifiedProfile> = {}
   for (const [pubkey, event] of latest) {
     try {
       const parsed: unknown = JSON.parse(event.content)
       if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-        profiles[pubkey] = parsed as Record<string, unknown>
+        profiles[pubkey] = {
+          profile: parsed as Record<string, unknown>,
+          event,
+        }
       }
     } catch {
       // Invalid profile JSON is ignored; the post still renders with its public key.
     }
   }
   return profiles
+}
+
+function isPreferredReplaceableEvent(candidate: Event, current: Event): boolean {
+  return candidate.created_at > current.created_at ||
+    (candidate.created_at === current.created_at &&
+      candidate.id.localeCompare(current.id) > 0)
 }
 
 function verifyProfileEvent(event: Event): boolean {

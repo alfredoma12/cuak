@@ -1,5 +1,5 @@
 import type { Event } from 'nostr-tools/pure'
-import { verifyEvent } from 'nostr-tools/pure'
+import { isValidSignedEvent } from './validation'
 
 const STORAGE_KEY = 'cuak-local-profile-events-v1'
 const MAX_EVENTS = 50
@@ -21,7 +21,7 @@ function isStoredEvent(value: unknown): value is Event {
     ) &&
     typeof candidate.content === 'string' &&
     typeof candidate.sig === 'string' &&
-    verifyEvent(value as Event)
+    isValidSignedEvent(value as Event)
   )
 }
 
@@ -31,6 +31,7 @@ function readStoredEvents(): Event[] {
 }
 
 export function saveLocalProfileEvent(event: Event): boolean {
+  if (!isValidSignedEvent(event)) return false
   try {
     const events = readStoredEvents().filter((item) => item.id !== event.id)
     events.unshift(event)
