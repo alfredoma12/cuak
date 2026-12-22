@@ -60,6 +60,40 @@ La aplicación puede instalarse en dispositivos compatibles. Sin conexión se
 muestra una página de respaldo; las publicaciones y otros datos en vivo requieren
 conexión.
 
+## Preparar migración de cabeceras a Cloudflare Pages
+
+`public/_headers` contiene cabeceras para un hosting compatible, como Cloudflare
+Pages. GitHub Pages ignora este archivo: el despliegue actual sigue en GitHub
+Pages y no recibe estas cabeceras. No se cambia DNS ni se publica en otro
+proveedor como parte de esta preparación.
+
+1. En Cloudflare, crea un proyecto **Workers & Pages > Pages** conectado al
+   repositorio `alfredoma12/cuak` y selecciona la rama `main`.
+2. Configura el comando de build como `npm run build`, el directorio de salida
+   como `dist` y `NODE_VERSION` como `22.19.0`.
+3. En las variables de entorno de producción añade, si corresponden,
+   `VITE_MODERATION_LEGAL_CONTACT`, `VITE_FEEDBACK_EMAIL` y
+   `VITE_REPOSITORY_HISTORY_URL`. Los valores `VITE_*` se incorporan al cliente:
+   no pongas secretos en ellos. Revisa el despliegue preliminar en el dominio
+   `*.pages.dev` antes de cambiar el tráfico.
+4. En **Custom domains**, añade `cuak.lat` y sigue las instrucciones de Cloudflare
+   para preparar el dominio. Cambia los registros DNS solo durante una ventana
+   de migración aprobada. No cambies el dominio, `start_url` ni `scope` del
+   manifest de la TWA.
+5. Después del cambio, valida las respuestas con
+   `curl -I https://cuak.lat/`,
+   `curl -I https://cuak.lat/.well-known/assetlinks.json` y
+   `curl -I https://cuak.lat/sw.js`. Comprueba en la primera respuesta CSP,
+   HSTS, `X-Content-Type-Options`, `Referrer-Policy` y `Permissions-Policy`;
+   confirma el tipo JSON de `assetlinks.json` y `Cache-Control: no-cache` del
+   service worker. Ejecuta también un análisis de `https://cuak.lat/` en
+   [securityheaders.com](https://securityheaders.com/).
+
+**Vuelta atrás:** antes del corte, guarda los valores actuales de los registros
+DNS y mantén GitHub Pages y su flujo de despliegue activos. Si la validación falla,
+restaura los registros DNS previos para volver a GitHub Pages. No elimines el
+proyecto nuevo hasta confirmar que el dominio vuelve a responder correctamente.
+
 ## Publicar una nueva versión del APK
 
 1. Genera el paquete Android de Cuak como TWA con PWABuilder.

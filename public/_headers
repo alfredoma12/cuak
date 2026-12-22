@@ -1,0 +1,12 @@
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; connect-src 'self' wss: https:; img-src 'self' https: data: blob:; worker-src 'self' blob:; frame-src 'none'; manifest-src 'self'; frame-ancestors 'none'; form-action 'self'
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+
+/.well-known/assetlinks.json
+  Content-Type: application/json
+
+/sw.js
+  Cache-Control: no-cache
