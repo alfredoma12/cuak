@@ -29,20 +29,57 @@ import {
   type AuthSessionHint,
   readAuthSessionHint,
   deleteRememberedPrivateKey,
-  migrateUnrememberedRemoteSession,
+  isAuthSessionHintCurrent,
+  migrateRemoteSessionPersistence,
+  readSharedAuthLogoutEpoch,
   saveRememberedPrivateKey,
   restoreRememberedPrivateKey,
   restoreRemoteSession,
   saveAuthSessionHint,
   setRemoteSessionPersistence,
+  type SharedLogoutEpoch,
 } from '../lib/auth/sessionPersistence'
-import { useAuthStore, type AuthSession } from '../store/authStore'
+import {
+  disposeAuthSession,
+  getAuthSessionGeneration,
+  getSharedAuthLogoutEpoch,
+  isAuthSessionGenerationCurrent,
+  isSharedAuthLogoutEpochCurrent,
+  UNKNOWN_SHARED_AUTH_EPOCH,
+  setAuthSessionForGeneration,
+  setSharedAuthLogoutEpoch,
+  type AuthSession,
+} from '../store/authStore'
 import { useSessionPreferenceStore } from '../store/sessionPreferenceStore'
 import { disposeBackupDraft, type BackupDraft } from '../lib/auth/backupDraft'
 import { OfficialAccountCard } from './OfficialAccountCard'
 import { DownloadAccess } from './DownloadAccess'
 import { PwaInstallRecommendation } from './PwaInstall'
 import { shouldEnableNeonGlyphs } from './NeonGlyphs/neonGlyphsSupport'
+
+interface AuthSessionAttempt {
+  generation: number
+  sharedEpoch: SharedLogoutEpoch | null
+}
+
+export function isNip46ConnectionCancelled(signal?: AbortSignal): boolean {
+  return signal?.aborted === true
+}
+
+async function captureAuthSessionAttempt(): Promise<AuthSessionAttempt> {
+  const generation = getAuthSessionGeneration()
+  if (getSharedAuthLogoutEpoch() === UNKNOWN_SHARED_AUTH_EPOCH) {
+    return { generation, sharedEpoch: UNKNOWN_SHARED_AUTH_EPOCH }
+  }
+  try {
+    return {
+      generation,
+      sharedEpoch: await readSharedAuthLogoutEpoch(),
+    }
+  } catch {
+    return { generation, sharedEpoch: null }
+  }
+}
 import { shortPublicId } from '../lib/display/publicId'
 import { requestPersistentStorage } from '../lib/storage/persistentStorage'
 import { isStandaloneMode } from '../lib/pwa/installRecommendation'
@@ -88,7 +125,6 @@ export function AuthScreen({
   message?: string
   requireUnlock?: boolean
 }) {
-  const setSession = useAuthStore((state) => state.setSession)
   const keepSessionOnDevice = useSessionPreferenceStore(
     (state) => state.keepSessionOnDevice,
   )
@@ -129,6 +165,9 @@ export function AuthScreen({
   const [restoringSession, setRestoringSession] = useState(false)
   const [remoteSessionMigrationComplete, setRemoteSessionMigrationComplete] =
     useState(false)
+  const [remoteSessionMigrationAuthorized, setRemoteSessionMigrationAuthorized] =
+    useState(false)
+  const [authSessionHintVerified, setAuthSessionHintVerified] = useState(false)
   const [restoreRequested, setRestoreRequested] = useState(false)
   const [sessionHint, setSessionHint] = useState(() => {
     try {
@@ -185,42 +224,83 @@ export function AuthScreen({
   }, [message])
 
   useEffect(() => {
+    if (!requireUnlock) return
+    disposeBackupDraft(backupDraftRef.current)
+    backupDraftRef.current = null
+    setBackupDraft(null)
+    setView('entry')
+    setIsNewAccountFlow(false)
+    setWelcomeStep(1)
+  }, [requireUnlock])
+
+  useEffect(() => {
     let cancelled = false
-    async function migrateUnrememberedSession() {
+    async function migrateRemoteSession() {
       try {
-        if (!keepSessionOnDevice) {
-          const removed = await migrateUnrememberedRemoteSession()
-          if (cancelled) return
-          const hint = sessionHint ?? readAuthSessionHint()
-          if (hint?.method === 'nip46') {
-            clearAuthSessionHint()
-            setSessionHint(null)
-            setNotice(
-              removed
-                ? 'Se eliminó la conexión NIP-46 guardada porque Mantener sesión no estaba activado. Conecta de nuevo para continuar.'
-                : 'La conexión NIP-46 no se guarda en este dispositivo. Conecta de nuevo para continuar.',
-            )
-          } else if (removed) {
-            setNotice('Se eliminó una conexión NIP-46 guardada porque Mantener sesión no estaba activado.')
-          }
+        const migration = await migrateRemoteSessionPersistence()
+        if (cancelled) return
+        const sharedEpoch = migration.sharedEpoch
+        if (getSharedAuthLogoutEpoch() !== UNKNOWN_SHARED_AUTH_EPOCH) {
+          setSharedAuthLogoutEpoch(sharedEpoch)
+        }
+        setRemoteSessionMigrationAuthorized(migration.authorized)
+        const hint = sessionHint ?? readAuthSessionHint()
+        if (hint && !isAuthSessionHintCurrent(hint, sharedEpoch)) {
+          clearAuthSessionHint()
+          setSessionHint(null)
+          setRemoteSessionMigrationAuthorized(false)
+          setAuthSessionHintVerified(true)
+          setNotice('La sesión guardada quedó invalidada. Conecta de nuevo para continuar.')
+          if (!cancelled) setRemoteSessionMigrationComplete(true)
+          return
+        }
+        setAuthSessionHintVerified(true)
+        if (!migration.authorized && hint?.method === 'nip46') {
+          clearAuthSessionHint()
+          setSessionHint(null)
+          setNotice(
+            migration.removed
+              ? 'Se eliminó una conexión NIP-46 guardada sin autorización vigente. Conecta de nuevo para continuar.'
+              : 'La conexión NIP-46 no se guardó en este dispositivo. Conecta de nuevo para continuar.',
+          )
+        } else if (migration.removed) {
+          setNotice('Se eliminó una conexión NIP-46 guardada sin autorización vigente.')
         }
         if (!cancelled) setRemoteSessionMigrationComplete(true)
       } catch (reason) {
         if (!cancelled) {
           setError(readableError(reason))
-          setNotice('')
+          const hint = sessionHint ?? readAuthSessionHint()
+          if (hint?.method === 'nip46') {
+            try {
+              clearAuthSessionHint()
+            } catch (clearError) {
+              setError(
+                `${readableError(reason)} No se pudo borrar el recordatorio de la conexión guardada: ${readableError(clearError)}`,
+              )
+            }
+            setSessionHint(null)
+            setNotice('No se pudo validar el acceso NIP-46 guardado. Conecta de nuevo para continuar.')
+          } else {
+            setNotice('')
+          }
+          setSharedAuthLogoutEpoch(null)
+          setRemoteSessionMigrationAuthorized(false)
+          setAuthSessionHintVerified(false)
+          setRemoteSessionMigrationComplete(true)
         }
       }
     }
-    void migrateUnrememberedSession()
+    void migrateRemoteSession()
     return () => {
       cancelled = true
     }
-  }, [keepSessionOnDevice, sessionHint])
+  }, [sessionHint])
 
   useEffect(() => {
     if (
       !remoteSessionMigrationComplete ||
+      !authSessionHintVerified ||
       view !== 'entry' ||
       (requireUnlock &&
         (!restoreRequested || sessionHint?.method === 'local'))
@@ -234,15 +314,22 @@ export function AuthScreen({
       return
     }
     if (!savedHint) return
+    if (savedHint.method === 'nip46' && !remoteSessionMigrationAuthorized) return
 
     async function restoreSession(hint: AuthSessionHint) {
       setRestoringSession(true)
+      const attempt = await captureAuthSessionAttempt()
+      const isCurrentAttempt = async () =>
+        !cancelled &&
+        isAuthSessionGenerationCurrent(attempt.generation) &&
+        await isSharedAuthLogoutEpochCurrent(attempt.sharedEpoch)
       try {
+        if (!(await isCurrentAttempt())) return
         if (hint.method === 'local') {
           if (!vault) throw new Error('No se encontró la copia cifrada de esta cuenta.')
           if (!keepSessionOnDevice || !vault.pubkey) return
           const privateKey = await restoreRememberedPrivateKey(vault.pubkey)
-          if (cancelled) {
+          if (!(await isCurrentAttempt())) {
             privateKey?.fill(0)
             return
           }
@@ -256,14 +343,15 @@ export function AuthScreen({
             privateKey.fill(0)
             throw new Error('La clave guardada no coincide con esta cuenta.')
           }
-          setSession({
+          const activated = setAuthSessionForGeneration({
             pubkey,
             npub: npubEncode(pubkey),
             displayName: vault.displayName ?? hint.displayName,
             method: 'local',
             privateKey,
             backupConfirmed: true,
-          })
+          }, attempt.generation, attempt.sharedEpoch)
+          if (!activated) privateKey.fill(0)
           return
         }
 
@@ -272,26 +360,26 @@ export function AuthScreen({
             throw new Error('No se encontró la extensión de firma para restablecer la cuenta.')
           }
           const pubkey = await window.nostr.getPublicKey()
-          if (cancelled) return
+          if (!(await isCurrentAttempt())) return
           if (pubkey.toLowerCase() !== hint.pubkey) {
             throw new Error('La extensión está conectada a una cuenta distinta.')
           }
           const normalizedPubkey = pubkey.toLowerCase()
-          setSession({
+          setAuthSessionForGeneration({
             pubkey: normalizedPubkey,
             npub: npubEncode(normalizedPubkey),
             displayName: hint.displayName,
             method: 'nip07',
             privateKey: null,
             backupConfirmed: true,
-          })
+          }, attempt.generation, attempt.sharedEpoch)
           return
         }
 
         const saved = await restoreRemoteSession()
         if (!saved) throw new Error('No se encontró la conexión guardada. Vuelve a conectarla.')
         const clientKey = saved.clientKey
-        if (cancelled) {
+        if (!(await isCurrentAttempt())) {
           clientKey.fill(0)
           return
         }
@@ -304,6 +392,12 @@ export function AuthScreen({
               timeout: 60_000,
             })
             await signer.connect({ name: 'Cuak', url: window.location.origin })
+            if (!(await isCurrentAttempt())) {
+              clientKey.fill(0)
+              await signer.close()
+              pool.close(saved.relays)
+              return
+            }
           } else {
             signer = await BunkerSigner.fromURI(
               clientKey,
@@ -313,7 +407,7 @@ export function AuthScreen({
             )
           }
           const pubkey = await signer.getPublicKey()
-          if (cancelled) {
+          if (!(await isCurrentAttempt())) {
             clientKey.fill(0)
             await signer.close()
             pool.close(saved.relays)
@@ -323,7 +417,7 @@ export function AuthScreen({
             throw new Error('La conexión guardada pertenece a otra cuenta.')
           }
           const normalizedPubkey = pubkey.toLowerCase()
-          setSession({
+          const activated = setAuthSessionForGeneration({
             pubkey: normalizedPubkey,
             npub: npubEncode(normalizedPubkey),
             displayName: hint.displayName,
@@ -340,7 +434,12 @@ export function AuthScreen({
                 ? { bunkerPointer: saved.bunkerPointer }
                 : {}),
             },
-          })
+          }, attempt.generation, attempt.sharedEpoch)
+          if (!activated) {
+            clientKey.fill(0)
+            await signer.close()
+            pool.close(saved.relays)
+          }
         } catch (reason) {
           clientKey.fill(0)
           await signer?.close()
@@ -348,7 +447,9 @@ export function AuthScreen({
           throw reason
         }
       } catch (reason) {
-        if (!cancelled) showError(reason)
+        if (!cancelled && isAuthSessionGenerationCurrent(attempt.generation)) {
+          showError(reason)
+        }
       } finally {
         if (!cancelled) {
           setRestoringSession(false)
@@ -363,11 +464,12 @@ export function AuthScreen({
     }
   }, [
     keepSessionOnDevice,
+    remoteSessionMigrationAuthorized,
     remoteSessionMigrationComplete,
+    authSessionHintVerified,
     requireUnlock,
     restoreRequested,
     sessionHint,
-    setSession,
     vault,
     view,
   ])
@@ -442,18 +544,55 @@ export function AuthScreen({
     }
   }
 
-  function activateSession(session: AuthSession) {
+  async function activateSession(
+    session: AuthSession,
+    attempt: AuthSessionAttempt,
+    abortSignal?: AbortSignal,
+  ): Promise<boolean> {
+    if (isNip46ConnectionCancelled(abortSignal)) {
+      await disposeAuthSession(session)
+      return false
+    }
+    const attemptIsCurrent = isAuthSessionGenerationCurrent(attempt.generation) &&
+      await isSharedAuthLogoutEpochCurrent(attempt.sharedEpoch)
+    if (isNip46ConnectionCancelled(abortSignal)) {
+      await disposeAuthSession(session)
+      return false
+    }
+    if (!attemptIsCurrent) {
+      try {
+        await disposeAuthSession(session)
+      } finally {
+        if (session.method === 'local' && keepSessionOnDevice) {
+          await deleteRememberedPrivateKey()
+        } else if (session.method === 'nip46') {
+          await setRemoteSessionPersistence(false)
+        }
+      }
+      setNotice('La sesión cambió durante la autenticación. Vuelve a intentarlo.')
+      return false
+    }
+    setSharedAuthLogoutEpoch(attempt.sharedEpoch)
     try {
       saveAuthSessionHint({
         method: session.method,
         pubkey: session.pubkey.toLowerCase(),
         displayName: session.displayName,
+        ...(attempt.sharedEpoch === null
+          ? {}
+          : { sharedLogoutEpoch: attempt.sharedEpoch }),
       })
       setSessionHint(readAuthSessionHint())
     } catch (reason) {
       setNotice(`No se pudo recordar esta cuenta en el dispositivo: ${readableError(reason)}`)
     }
-    setSession(session)
+    const activated = setAuthSessionForGeneration(
+      session,
+      attempt.generation,
+      attempt.sharedEpoch,
+    )
+    if (!activated) await disposeAuthSession(session)
+    return activated
   }
 
   async function createAccount(event: FormEvent<HTMLFormElement>) {
@@ -521,6 +660,7 @@ export function AuthScreen({
     if (!vault) return
     setError('')
     setBusy(true)
+    const attempt = await captureAuthSessionAttempt()
     const password = String(new FormData(event.currentTarget).get('password') ?? '')
     let privateKey: Uint8Array | null = null
 
@@ -557,14 +697,14 @@ export function AuthScreen({
           )
         }
       }
-      activateSession({
+      await activateSession({
         pubkey,
         npub: npubEncode(pubkey),
         displayName: payload.displayName,
         method: 'local',
         privateKey,
         backupConfirmed: true,
-      })
+      }, attempt)
       privateKey = null
     } catch (reason) {
       privateKey?.fill(0)
@@ -581,6 +721,7 @@ export function AuthScreen({
   async function connectNip07() {
     setError('')
     setBusy(true)
+    const attempt = await captureAuthSessionAttempt()
     try {
       if (!window.nostr) {
         throw new Error('No se detectó una extensión de firma en este navegador.')
@@ -590,14 +731,14 @@ export function AuthScreen({
         throw new Error('La extensión devolvió una clave pública no válida.')
       }
       const normalizedPubkey = pubkey.toLowerCase()
-      activateSession({
+      await activateSession({
         pubkey: normalizedPubkey,
         npub: npubEncode(normalizedPubkey),
         displayName: `@${shortPublicId(normalizedPubkey)}`,
         method: 'nip07',
         privateKey: null,
         backupConfirmed: true,
-      })
+      }, attempt)
     } catch (reason) {
       showError(reason)
     } finally {
@@ -612,8 +753,16 @@ export function AuthScreen({
     clientKey: Uint8Array,
     relays: string[],
     uri: string,
+    attempt: AuthSessionAttempt,
     bunkerPointer?: BunkerPointer,
+    abortSignal?: AbortSignal,
   ) {
+    if (isNip46ConnectionCancelled(abortSignal)) {
+      clientKey.fill(0)
+      await signer.close()
+      pool.close(relays)
+      return
+    }
     if (!/^[0-9a-f]{64}$/i.test(pubkey)) {
       throw new Error('El firmante devolvió una clave pública no válida.')
     }
@@ -635,6 +784,17 @@ export function AuthScreen({
         ...(bunkerPointer ? { bunkerPointer } : {}),
       },
     }
+    if (
+      !isAuthSessionGenerationCurrent(attempt.generation) ||
+      !(await isSharedAuthLogoutEpochCurrent(attempt.sharedEpoch))
+    ) {
+      await disposeAuthSession(session)
+      return
+    }
+    if (isNip46ConnectionCancelled(abortSignal)) {
+      await disposeAuthSession(session)
+      return
+    }
     try {
       await setRemoteSessionPersistence(keepSessionOnDevice, {
         uri,
@@ -650,13 +810,19 @@ export function AuthScreen({
           : `La conexión funcionará, pero no se pudo borrar un acceso guardado anterior: ${readableError(reason)}`,
       )
     }
-    activateSession(session)
+    if (abortSignal?.aborted) {
+      await disposeAuthSession(session)
+      await setRemoteSessionPersistence(false)
+      return
+    }
+    await activateSession(session, attempt, abortSignal)
   }
 
   async function connectBunker(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
     setBusy(true)
+    const attempt = await captureAuthSessionAttempt()
     const input = String(new FormData(event.currentTarget).get('bunkerUri') ?? '').trim()
     const clientKey = generateSecretKey()
     const pool = new SimplePool()
@@ -682,6 +848,7 @@ export function AuthScreen({
         clientKey,
         relays,
         input,
+        attempt,
         pointer,
       )
     } catch (reason) {
@@ -698,6 +865,7 @@ export function AuthScreen({
     setError('')
     setNotice('')
     setBusy(true)
+    const attempt = await captureAuthSessionAttempt()
     const clientKey = generateSecretKey()
     const pool = new SimplePool()
     const controller = new AbortController()
@@ -725,7 +893,23 @@ export function AuthScreen({
         controller.signal,
       )
       const pubkey = await signer.getPublicKey()
-      await completeRemoteSession(pubkey, signer, pool, clientKey, relayHints, uri)
+      if (isNip46ConnectionCancelled(controller.signal)) {
+        clientKey.fill(0)
+        await signer.close()
+        pool.close(relayHints)
+        return
+      }
+      await completeRemoteSession(
+        pubkey,
+        signer,
+        pool,
+        clientKey,
+        relayHints,
+        uri,
+        attempt,
+        undefined,
+        controller.signal,
+      )
     } catch (reason) {
       clientKey.fill(0)
       await signer?.close()
@@ -788,6 +972,7 @@ export function AuthScreen({
       return
     }
 
+    const attempt = await captureAuthSessionAttempt()
     try {
       setBusy(true)
       const pubkey = getPublicKey(backupDraft.privateKey)
@@ -807,14 +992,14 @@ export function AuthScreen({
         setView('welcome')
       } else {
         const sessionPrivateKey = backupDraft.privateKey.slice()
-        activateSession({
+        await activateSession({
           pubkey,
           npub: npubEncode(pubkey),
           displayName: backupDraft.displayName,
           method: 'local',
           privateKey: sessionPrivateKey,
           backupConfirmed: true,
-        })
+        }, attempt)
         disposeBackupDraft(backupDraft)
         setBackupDraft(null)
       }
@@ -895,21 +1080,24 @@ export function AuthScreen({
           method: 'local',
           privateKey: backupDraft.privateKey,
           backupConfirmed: true,
+          localGeneration: getAuthSessionGeneration(),
+          sharedLogoutEpoch: getSharedAuthLogoutEpoch(),
         }
       : undefined
 
-  function finishWelcome(destination?: string) {
+  async function finishWelcome(destination?: string) {
     if (!backupDraft || !isNewAccountFlow || welcomeStep !== 3) return
+    const attempt = await captureAuthSessionAttempt()
     const pubkey = getPublicKey(backupDraft.privateKey)
     const sessionPrivateKey = backupDraft.privateKey.slice()
-    activateSession({
+    await activateSession({
       pubkey,
       npub: npubEncode(pubkey),
       displayName: backupDraft.displayName,
       method: 'local',
       privateKey: sessionPrivateKey,
       backupConfirmed: true,
-    })
+    }, attempt)
     disposeBackupDraft(backupDraft)
     setBackupDraft(null)
     setIsNewAccountFlow(false)

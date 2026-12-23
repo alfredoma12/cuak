@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearSavedSessionKeys,
-  migrateUnrememberedRemoteSession,
+  advanceSharedAuthLogoutEpoch,
+  isAuthSessionHintCurrent,
+  migrateRemoteSessionPersistence,
+  readSharedAuthLogoutEpoch,
   readAuthSessionHint,
   restoreRemoteSession,
   restoreRememberedPrivateKey,
@@ -14,7 +17,15 @@ import {
   readEncryptedVault,
   saveEncryptedVault,
 } from './vault'
-import { useAuthStore } from '../../store/authStore'
+import {
+  assertAuthSessionCurrent,
+  getAuthSessionGeneration,
+  isAuthSessionCurrent,
+  setAuthSessionForGeneration,
+  setCrossTabLogoutSyncAvailable,
+  setSharedAuthLogoutEpoch,
+  useAuthStore,
+} from '../../store/authStore'
 
 interface FakeRequest<T> {
   result?: T
@@ -97,6 +108,28 @@ function createStorage() {
   }
 }
 
+function setKeepSessionPreference(value: unknown): void {
+  localStorage.setItem(
+    'cuak-session-preferences',
+    JSON.stringify({
+      state: {
+        keepSessionOnDevice: value,
+        inactivityTimeout: 15,
+      },
+      version: 0,
+    }),
+  )
+}
+
+function legacyRemoteSession(pubkey: string) {
+  return {
+    uri: 'bunker://legacy',
+    pubkey,
+    relays: ['wss://relay.example'],
+    clientKey: Array.from({ length: 32 }, (_, index) => index + 1),
+  }
+}
+
 function observedWipedNumberArray(contexts: unknown[]): boolean {
   return contexts.some(
     (context) =>
@@ -116,6 +149,9 @@ describe('persistencia local de sesión', () => {
     vi.stubGlobal('localStorage', createStorage())
   })
   afterEach(() => {
+    useAuthStore.getState().clearSession()
+    setSharedAuthLogoutEpoch(null)
+    setCrossTabLogoutSyncAvailable(false)
     vi.unstubAllGlobals()
   })
 
@@ -228,6 +264,7 @@ describe('persistencia local de sesión', () => {
   })
 
   it('solo conserva la conexión NIP-46 con consentimiento y la elimina al desactivarlo', async () => {
+    setKeepSessionPreference(false)
     const optedOutRecord = {
       uri: 'bunker://not-saved',
       pubkey: '3'.repeat(64),
@@ -244,8 +281,18 @@ describe('persistencia local de sesión', () => {
       relays: ['wss://relay.example'],
       clientKey: Array.from({ length: 32 }, (_, index) => index + 1),
     }
+    setKeepSessionPreference(true)
     await setRemoteSessionPersistence(true, savedRecord)
     expect(indexedDbRecords.has('remote-session-cipher')).toBe(true)
+    saveAuthSessionHint({
+      method: 'nip46',
+      pubkey: savedRecord.pubkey,
+      displayName: 'Cuenta',
+    })
+    await expect(migrateRemoteSessionPersistence()).resolves.toMatchObject({
+      removed: false,
+      authorized: true,
+    })
 
     const disabledRecord = {
       ...savedRecord,
@@ -258,18 +305,143 @@ describe('persistencia local de sesión', () => {
     expect(indexedDbRecords.has('remote-session-cipher')).toBe(false)
   })
 
-  it('migra una sola vez las conexiones NIP-46 guardadas sin consentimiento', async () => {
-    await saveRemoteSession({
-      uri: 'bunker://legacy',
-      pubkey: '2'.repeat(64),
-      relays: ['wss://relay.example'],
-      clientKey: Array.from({ length: 32 }, (_, index) => index + 1),
-    })
+  it('elimina una conexión antigua aunque la preferencia heredada esté activada', async () => {
+    const pubkey = '2'.repeat(64)
+    setKeepSessionPreference(true)
+    saveAuthSessionHint({ method: 'nip46', pubkey, displayName: 'Cuenta' })
+    await saveRememberedPrivateKey('b'.repeat(64), new Uint8Array(32).fill(5))
+    const vault = { salt: 'salt', iv: 'iv', ciphertext: 'encrypted' }
+    saveEncryptedVault(vault)
+    await saveRemoteSession(legacyRemoteSession(pubkey))
 
-    await expect(migrateUnrememberedRemoteSession()).resolves.toBe(true)
-    await expect(migrateUnrememberedRemoteSession()).resolves.toBe(false)
+    await expect(migrateRemoteSessionPersistence()).resolves.toMatchObject({
+      removed: true,
+      authorized: false,
+    })
     expect(indexedDbRecords.has('remote-session-key')).toBe(false)
     expect(indexedDbRecords.has('remote-session-cipher')).toBe(false)
+    expect(indexedDbRecords.has('remembered-local-key')).toBe(true)
+    expect(indexedDbRecords.has('remembered-local-cipher')).toBe(true)
+    expect(readEncryptedVault()).toEqual(vault)
+  })
+
+  it('elimina una conexión antigua cuando la preferencia heredada está desactivada', async () => {
+    setKeepSessionPreference(false)
+    await saveRemoteSession(legacyRemoteSession('3'.repeat(64)))
+
+    await expect(migrateRemoteSessionPersistence()).resolves.toMatchObject({
+      removed: true,
+      authorized: false,
+    })
+    expect(indexedDbRecords.has('remote-session-cipher')).toBe(false)
+  })
+
+  it('elimina una conexión antigua cuando la preferencia no existe', async () => {
+    await saveRemoteSession(legacyRemoteSession('4'.repeat(64)))
+
+    await expect(migrateRemoteSessionPersistence()).resolves.toMatchObject({
+      removed: true,
+      authorized: false,
+    })
+    expect(indexedDbRecords.has('remote-session-cipher')).toBe(false)
+  })
+
+  it('elimina una conexión antigua cuando la preferencia es inválida', async () => {
+    localStorage.setItem('cuak-session-preferences', '{invalid')
+    await saveRemoteSession(legacyRemoteSession('5'.repeat(64)))
+
+    await expect(migrateRemoteSessionPersistence()).resolves.toMatchObject({
+      removed: true,
+      authorized: false,
+    })
+    expect(indexedDbRecords.has('remote-session-cipher')).toBe(false)
+  })
+
+  it('solo considera vigente un hint heredado antes de cualquier logout compartido', () => {
+    const hint = {
+      method: 'nip07' as const,
+      pubkey: '6'.repeat(64),
+      displayName: 'Cuenta',
+    }
+
+    expect(isAuthSessionHintCurrent(hint, 'initial')).toBe(true)
+    expect(isAuthSessionHintCurrent(hint, 'a'.repeat(32))).toBe(false)
+  })
+
+  it('elimina la conexión si falta la clave cifrada aunque el consentimiento sea válido', async () => {
+    const pubkey = '7'.repeat(64)
+    setKeepSessionPreference(true)
+    saveAuthSessionHint({
+      method: 'nip46',
+      pubkey,
+      displayName: 'Cuenta',
+      sharedLogoutEpoch: 'initial',
+    })
+    await setRemoteSessionPersistence(true, legacyRemoteSession(pubkey))
+    indexedDbRecords.delete('remote-session-key')
+
+    await expect(migrateRemoteSessionPersistence()).resolves.toMatchObject({
+      removed: true,
+      authorized: false,
+    })
+    expect(indexedDbRecords.has('remote-session-key')).toBe(false)
+    expect(indexedDbRecords.has('remote-session-cipher')).toBe(false)
+  })
+
+  it('elimina la conexión si falta el cifrado aunque el consentimiento sea válido', async () => {
+    const pubkey = '8'.repeat(64)
+    setKeepSessionPreference(true)
+    saveAuthSessionHint({
+      method: 'nip46',
+      pubkey,
+      displayName: 'Cuenta',
+      sharedLogoutEpoch: 'initial',
+    })
+    await setRemoteSessionPersistence(true, legacyRemoteSession(pubkey))
+    indexedDbRecords.delete('remote-session-cipher')
+
+    await expect(migrateRemoteSessionPersistence()).resolves.toMatchObject({
+      removed: true,
+      authorized: false,
+    })
+    expect(indexedDbRecords.has('remote-session-key')).toBe(false)
+    expect(indexedDbRecords.has('remote-session-cipher')).toBe(false)
+  })
+
+  it('mantiene una época compartida de logout independiente de las claves guardadas', async () => {
+    expect(await readSharedAuthLogoutEpoch()).toBe('initial')
+    const epoch = await advanceSharedAuthLogoutEpoch()
+
+    expect(epoch).toMatch(/^[0-9a-f]{32}$/)
+    expect(await readSharedAuthLogoutEpoch()).toBe(epoch)
+
+    await clearSavedSessionKeys()
+    expect(await readSharedAuthLogoutEpoch()).toBe(epoch)
+  })
+
+  it('invalida la sesión activa cuando otra pestaña avanza la época compartida', async () => {
+    const firstEpoch = await advanceSharedAuthLogoutEpoch()
+    const localGeneration = getAuthSessionGeneration()
+    expect(
+      setAuthSessionForGeneration({
+        pubkey: 'a'.repeat(64),
+        npub: 'npub1test',
+        displayName: 'Cuenta',
+        method: 'nip07',
+        privateKey: null,
+        backupConfirmed: true,
+      }, localGeneration, firstEpoch),
+    ).toBe(true)
+    const session = useAuthStore.getState().session
+    if (!session) throw new Error('La sesión de prueba no se creó.')
+
+    await advanceSharedAuthLogoutEpoch()
+
+    expect(await isAuthSessionCurrent(session)).toBe(false)
+    await expect(assertAuthSessionCurrent(session)).rejects.toThrow(
+      'No se pudo confirmar que la sesión siga vigente.',
+    )
+    expect(useAuthStore.getState().session).toBeNull()
   })
 
   it('permite restaurar la sesión guardada después de bloquearla', async () => {

@@ -58,7 +58,7 @@ export function DownloadPage() {
       <section className="android-download-section">
         <h2>Android</h2>
         {!hasConfiguredUrl ? (
-          <p role="status">La descarga para Android estará disponible pronto.</p>
+          <p role="status">La descarga para Android no está configurada en este momento.</p>
         ) : !downloadUrl ? (
           <p role="alert">
             El enlace de descarga no es válido. Solo se permiten enlaces HTTPS.

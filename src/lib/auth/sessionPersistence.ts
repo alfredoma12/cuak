@@ -2,6 +2,7 @@ import type { AuthMethod } from '../../store/authStore'
 import type { BunkerPointer } from 'nostr-tools/nip46'
 
 const SESSION_HINT_KEY = 'cuak.session-hint'
+const SESSION_PREFERENCES_KEY = 'cuak-session-preferences'
 const DATABASE_NAME = 'cuak-auth'
 const STORE_NAME = 'secure-session'
 const DATABASE_VERSION = 1
@@ -9,11 +10,18 @@ const LOCAL_KEY_RECORD = 'remembered-local-key'
 const LOCAL_CIPHER_RECORD = 'remembered-local-cipher'
 const REMOTE_KEY_RECORD = 'remote-session-key'
 const REMOTE_CIPHER_RECORD = 'remote-session-cipher'
+const REMOTE_CONSENT_KEY = 'cuak.remote-session-consent'
+const REMOTE_CONSENT_VERSION = 2
+const SHARED_LOGOUT_EPOCH_RECORD = 'shared-logout-epoch'
+const INITIAL_SHARED_LOGOUT_EPOCH = 'initial'
+
+export type SharedLogoutEpoch = string
 
 export interface AuthSessionHint {
   method: AuthMethod
   pubkey: string
   displayName: string
+  sharedLogoutEpoch?: SharedLogoutEpoch
 }
 
 interface SealedRecord {
@@ -33,6 +41,12 @@ export interface RestoredRemoteSessionRecord extends Omit<RemoteSessionRecord, '
   clientKey: Uint8Array
 }
 
+export interface RemoteSessionMigrationResult {
+  removed: boolean
+  authorized: boolean
+  sharedEpoch: SharedLogoutEpoch
+}
+
 function isAuthMethod(value: unknown): value is AuthMethod {
   return value === 'local' || value === 'nip07' || value === 'nip46'
 }
@@ -50,9 +64,9 @@ function isBunkerPointer(value: unknown): value is BunkerPointer {
 }
 
 export function readAuthSessionHint(): AuthSessionHint | null {
-  const raw = localStorage.getItem(SESSION_HINT_KEY)
-  if (!raw) return null
   try {
+    const raw = localStorage.getItem(SESSION_HINT_KEY)
+    if (!raw) return null
     const value: unknown = JSON.parse(raw)
     if (
       typeof value !== 'object' ||
@@ -65,10 +79,20 @@ export function readAuthSessionHint(): AuthSessionHint | null {
       !('displayName' in value) ||
       typeof value.displayName !== 'string'
     ) return null
+    const sharedLogoutEpoch = 'sharedLogoutEpoch' in value
+      ? value.sharedLogoutEpoch
+      : undefined
+    if (
+      sharedLogoutEpoch !== undefined &&
+      (typeof sharedLogoutEpoch !== 'string' ||
+        (sharedLogoutEpoch !== INITIAL_SHARED_LOGOUT_EPOCH &&
+          !/^[0-9a-f]{32}$/.test(sharedLogoutEpoch)))
+    ) return null
     return {
       method: value.method,
       pubkey: value.pubkey.toLowerCase(),
       displayName: value.displayName,
+      ...(sharedLogoutEpoch === undefined ? {} : { sharedLogoutEpoch }),
     }
   } catch {
     return null
@@ -77,6 +101,13 @@ export function readAuthSessionHint(): AuthSessionHint | null {
 
 export function saveAuthSessionHint(hint: AuthSessionHint): void {
   localStorage.setItem(SESSION_HINT_KEY, JSON.stringify(hint))
+}
+
+export function isAuthSessionHintCurrent(
+  hint: AuthSessionHint,
+  sharedEpoch: SharedLogoutEpoch,
+): boolean {
+  return (hint.sharedLogoutEpoch ?? INITIAL_SHARED_LOGOUT_EPOCH) === sharedEpoch
 }
 
 export function clearAuthSessionHint(): void {
@@ -141,6 +172,22 @@ async function deleteRecords(keys: string[]): Promise<void> {
   } finally {
     database.close()
   }
+}
+
+export async function readSharedAuthLogoutEpoch(): Promise<SharedLogoutEpoch> {
+  const value = await getRecord<unknown>(SHARED_LOGOUT_EPOCH_RECORD)
+  if (value === undefined) return INITIAL_SHARED_LOGOUT_EPOCH
+  if (typeof value !== 'string' || !/^[0-9a-f]{32}$/.test(value)) {
+    throw new Error('No se pudo validar la generación compartida de sesión.')
+  }
+  return value
+}
+
+export async function advanceSharedAuthLogoutEpoch(): Promise<SharedLogoutEpoch> {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  const epoch = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  await writeRecords([[SHARED_LOGOUT_EPOCH_RECORD, epoch]])
+  return epoch
 }
 
 async function sealJson(key: CryptoKey, value: unknown): Promise<SealedRecord> {
@@ -293,7 +340,14 @@ export async function restoreRemoteSession(): Promise<RestoredRemoteSessionRecor
 }
 
 export async function deleteRemoteSession(): Promise<void> {
+  let storageError: unknown
+  try {
+    localStorage.removeItem(REMOTE_CONSENT_KEY)
+  } catch (error) {
+    storageError = error
+  }
   await deleteRecords([REMOTE_KEY_RECORD, REMOTE_CIPHER_RECORD])
+  if (storageError) throw storageError
 }
 
 export async function setRemoteSessionPersistence(
@@ -308,17 +362,75 @@ export async function setRemoteSessionPersistence(
   if (!record) {
     throw new Error('Faltan los datos para guardar la conexión NIP-46.')
   }
-  await saveRemoteSession(record)
+  try {
+    const sharedEpoch = await readSharedAuthLogoutEpoch()
+    await saveRemoteSession(record)
+    localStorage.setItem(
+      REMOTE_CONSENT_KEY,
+      JSON.stringify({
+        version: REMOTE_CONSENT_VERSION,
+        pubkey: record.pubkey.toLowerCase(),
+        sharedLogoutEpoch: sharedEpoch,
+      }),
+    )
+  } catch (error) {
+    await deleteRemoteSession()
+    record.clientKey.fill(0)
+    throw error
+  }
 }
 
-export async function migrateUnrememberedRemoteSession(): Promise<boolean> {
-  const [key, cipher] = await Promise.all([
+function hasCurrentRemoteSessionConsent(sharedEpoch: SharedLogoutEpoch): boolean {
+  try {
+    const preferenceValue = localStorage.getItem(SESSION_PREFERENCES_KEY)
+    if (!preferenceValue) return false
+    const preferences: unknown = JSON.parse(preferenceValue)
+    if (
+      typeof preferences !== 'object' ||
+      preferences === null ||
+      !('state' in preferences) ||
+      typeof preferences.state !== 'object' ||
+      preferences.state === null ||
+      !('keepSessionOnDevice' in preferences.state) ||
+      preferences.state.keepSessionOnDevice !== true
+    ) return false
+
+    const consentValue = localStorage.getItem(REMOTE_CONSENT_KEY)
+    if (!consentValue) return false
+    const consent: unknown = JSON.parse(consentValue)
+    if (
+      typeof consent !== 'object' ||
+      consent === null ||
+      !('version' in consent) ||
+      consent.version !== REMOTE_CONSENT_VERSION ||
+      !('pubkey' in consent) ||
+      typeof consent.pubkey !== 'string' ||
+      !/^[0-9a-f]{64}$/i.test(consent.pubkey) ||
+      !('sharedLogoutEpoch' in consent) ||
+      consent.sharedLogoutEpoch !== sharedEpoch
+    ) return false
+
+    const hint = readAuthSessionHint()
+    return hint?.method === 'nip46' &&
+      hint.pubkey === consent.pubkey.toLowerCase() &&
+      isAuthSessionHintCurrent(hint, sharedEpoch)
+  } catch {
+    return false
+  }
+}
+
+export async function migrateRemoteSessionPersistence(): Promise<RemoteSessionMigrationResult> {
+  const [key, cipher, sharedEpoch] = await Promise.all([
     getRecord<CryptoKey>(REMOTE_KEY_RECORD),
     getRecord<SealedRecord>(REMOTE_CIPHER_RECORD),
+    readSharedAuthLogoutEpoch(),
   ])
   const hadSavedRecords = key !== undefined || cipher !== undefined
-  if (hadSavedRecords) await deleteRemoteSession()
-  return hadSavedRecords
+  const authorized = key !== undefined &&
+    cipher !== undefined &&
+  hasCurrentRemoteSessionConsent(sharedEpoch)
+  if (!authorized) await deleteRemoteSession()
+  return { removed: hadSavedRecords && !authorized, authorized, sharedEpoch }
 }
 
 export async function clearSavedSessionKeys(): Promise<void> {

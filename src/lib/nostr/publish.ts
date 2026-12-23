@@ -1,7 +1,10 @@
 import { finalizeEvent, verifyEvent, type Event, type EventTemplate, type VerifiedEvent } from 'nostr-tools/pure'
 import type { WindowNostr } from 'nostr-tools/nip07'
 import { nostrPool } from './pool'
-import type { AuthSession } from '../../store/authStore'
+import {
+  assertAuthSessionCurrent,
+  type AuthSession,
+} from '../../store/authStore'
 
 declare global {
   interface Window {
@@ -35,6 +38,7 @@ export async function signEvent(
   session: AuthSession,
   template: EventTemplate,
 ): Promise<VerifiedEvent> {
+  await assertAuthSessionCurrent(session)
   let event: VerifiedEvent
   if (session.method === 'local') {
     if (!session.privateKey) {
@@ -56,13 +60,16 @@ export async function signEvent(
   if (event.pubkey !== session.pubkey || !verifyEvent(plainEvent(event))) {
     throw new Error('El firmante devolvió un evento inválido.')
   }
+  await assertAuthSessionCurrent(session)
   return event
 }
 
 export async function sendSignedEvent(
   relays: string[],
   event: VerifiedEvent,
+  session: AuthSession,
 ): Promise<void> {
+  await assertAuthSessionCurrent(session)
   if (relays.length === 0) {
     throw new PublishFailure('Configura al menos un relay para publicar.', event)
   }

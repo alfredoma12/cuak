@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Route, Routes, useLocation } from 'react-router-dom'
 import { LockKeyhole, Plus } from 'lucide-react'
 import { AuthScreen } from './components/AuthScreen'
@@ -19,7 +19,14 @@ const RulesPage = lazy(() => import('./pages/Rules').then((module) => ({ default
 const PrivacyPage = lazy(() => import('./pages/Privacy').then((module) => ({ default: module.PrivacyPage })))
 const DownloadPage = lazy(() => import('./pages/Download').then((module) => ({ default: module.DownloadPage })))
 import { RelayConnectionMonitor } from './hooks/useRelayMonitor'
-import { disposeAuthSession, useAuthStore } from './store/authStore'
+import {
+  invalidateAuthSession,
+  isAuthSessionCurrent,
+  setCrossTabLogoutSyncAvailable,
+  setSharedAuthLogoutEpoch,
+  UNKNOWN_SHARED_AUTH_EPOCH,
+  useAuthStore,
+} from './store/authStore'
 import { useComposerStore, type ComposerIntent } from './store/composerStore'
 import { useRelayStore } from './store/relayStore'
 import { useNip65RelayList } from './lib/nostr/nip65'
@@ -28,6 +35,7 @@ import { useMuteListSync } from './hooks/useMuteListSync'
 import { useQueryClient } from '@tanstack/react-query'
 import { PwaStatus } from './components/PwaStatus'
 import {
+  advanceSharedAuthLogoutEpoch,
   clearSavedSessionKeys,
   clearAuthSessionHint,
 } from './lib/auth/sessionPersistence'
@@ -46,6 +54,7 @@ import { DownloadAccess } from './components/DownloadAccess'
 import { getCurrentDevicePlatform, getDownloadAccessMode } from './lib/platform/downloadAccess'
 import { APK_URL } from './config/android'
 import { useTwaMode } from './hooks/useTwaMode'
+import { createAuthLogoutSync, type AuthLogoutSync } from './lib/auth/sessionLogoutSync'
 
 const pageTitles: Record<string, string> = {
   '/explorar': 'Explorar',
@@ -68,7 +77,6 @@ function AppLayout() {
   const relayListQuery = useNip65RelayList(session?.pubkey, configuredRelays)
   const readOnly = useAuthStore((state) => state.readOnly)
   const enterReadOnly = useAuthStore((state) => state.enterReadOnly)
-  const clearSession = useAuthStore((state) => state.clearSession)
   const notifications = useNotifications(session?.pubkey)
   useEffect(() => {
     const sectionTitle = pageTitles[pathname]
@@ -98,6 +106,8 @@ function AppLayout() {
   const [sessionError, setSessionError] = useState('')
   const [requireUnlock, setRequireUnlock] = useState(false)
   const [keyboardVisible, setKeyboardVisible] = useState(false)
+  const logoutSyncRef = useRef<AuthLogoutSync | null>(null)
+  const logoutBroadcastedRef = useRef(false)
   const composerIntent = useComposerStore((state) => state.intent)
   const inactivityTimeout = useSessionPreferenceStore(
     (state) => state.inactivityTimeout,
@@ -138,55 +148,150 @@ function AppLayout() {
   }, [relayListQuery.data, session, setUserRelayList])
 
   const lockSession = useCallback(
-    async (message = '', explicitLogout = false) => {
-      const currentSession = useAuthStore.getState().session
-      try {
-        await disposeAuthSession(currentSession)
-      } catch (error) {
+    async (message = '', explicitLogout = false, notifyOtherTabs = false) => {
+      const disposal = invalidateAuthSession().then(
+        () => ({ ok: true as const }),
+        (error: unknown) => ({ ok: false as const, error }),
+      )
+      const epochUpdate = explicitLogout
+        ? advanceSharedAuthLogoutEpoch().then(
+            (epoch) => ({ ok: true as const, epoch }),
+            (error: unknown) => ({ ok: false as const, error }),
+          )
+        : Promise.resolve(null)
+      const [disposalResult, epochResult] = await Promise.all([
+        disposal,
+        epochUpdate,
+      ])
+      if (!disposalResult.ok) {
         setSessionError(
-          error instanceof Error
-            ? `No se pudo cerrar el firmante correctamente: ${error.message}`
+          disposalResult.error instanceof Error
+            ? `No se pudo cerrar el firmante correctamente: ${disposalResult.error.message}`
             : 'No se pudo cerrar el firmante correctamente.',
         )
-      } finally {
-        clearSession()
-        queryClient.clear()
-        if (explicitLogout) {
+      }
+      if (explicitLogout) {
+        if (epochResult?.ok) {
+          setSharedAuthLogoutEpoch(epochResult.epoch)
+        } else {
+          setSharedAuthLogoutEpoch(UNKNOWN_SHARED_AUTH_EPOCH)
+          setSessionError(
+            epochResult?.error instanceof Error
+              ? `La sesión se cerró, pero no se pudo guardar la invalidación compartida: ${epochResult.error.message}`
+              : 'La sesión se cerró, pero no se pudo guardar la invalidación compartida.',
+          )
+        }
+      }
+      queryClient.clear()
+      if (explicitLogout) {
+        try {
           clearAuthSessionHint()
           localStorage.removeItem('cuak-notifications')
           localStorage.removeItem('cuak-contact-lists')
+        } catch (error) {
+          setSessionError(
+            error instanceof Error
+              ? `La sesión se cerró, pero no se pudieron borrar todos sus datos locales: ${error.message}`
+              : 'La sesión se cerró, pero no se pudieron borrar todos sus datos locales.',
+          )
+        }
+        try {
           setKeepSessionOnDevice(false)
-          try {
-            await clearSavedSessionKeys()
-          } catch (error) {
+        } catch (error) {
+          setSessionError(
+            error instanceof Error
+              ? `La sesión se cerró, pero no se pudo actualizar la preferencia del dispositivo: ${error.message}`
+              : 'La sesión se cerró, pero no se pudo actualizar la preferencia del dispositivo.',
+          )
+        }
+        try {
+          await clearSavedSessionKeys()
+        } catch (error) {
+          setSessionError(
+            error instanceof Error
+              ? `La sesión se cerró, pero no se pudo borrar el acceso guardado: ${error.message}`
+              : 'La sesión se cerró, pero no se pudo borrar el acceso guardado.',
+          )
+        }
+        if ('caches' in window) {
+          void caches.keys().then((names) =>
+            Promise.all(
+              names
+                .filter((name) => name.includes('cuak-data') || name.includes('runtime'))
+                .map((name) => caches.delete(name)),
+            ),
+          ).catch((error: unknown) => {
             setSessionError(
               error instanceof Error
-                ? `La sesión se cerró, pero no se pudo borrar el acceso guardado: ${error.message}`
-                : 'La sesión se cerró, pero no se pudo borrar el acceso guardado.',
+                ? `La sesión se cerró, pero no se pudieron limpiar las cachés: ${error.message}`
+                : 'La sesión se cerró, pero no se pudieron limpiar las cachés.',
             )
-          }
-          if ('caches' in window) {
-            void caches.keys().then((names) =>
-              Promise.all(
-                names
-                  .filter((name) => name.includes('cuak-data') || name.includes('runtime'))
-                  .map((name) => caches.delete(name)),
-              ),
-            ).catch((error: unknown) => {
-              setSessionError(
-                error instanceof Error
-                  ? `La sesión se cerró, pero no se pudieron limpiar las cachés: ${error.message}`
-                  : 'La sesión se cerró, pero no se pudieron limpiar las cachés.',
-              )
-            })
-          }
+          })
         }
-        setAuthMessage(message)
-        setRequireUnlock(true)
       }
+      if (notifyOtherTabs && !logoutBroadcastedRef.current) {
+        const broadcasted = logoutSyncRef.current?.broadcastLogout() ?? false
+        logoutBroadcastedRef.current = broadcasted
+        if (!broadcasted) {
+          setSessionError(
+            'La sesión se cerró, pero no se pudo avisar a las otras pestañas abiertas.',
+          )
+        }
+      }
+      setAuthMessage(message)
+      setRequireUnlock(true)
     },
-    [clearSession, queryClient, setKeepSessionOnDevice],
+    [queryClient, setKeepSessionOnDevice],
   )
+
+  useEffect(() => {
+    const sync = createAuthLogoutSync(() => {
+      try {
+        useSessionPreferenceStore.getState().setKeepSessionOnDevice(false)
+      } catch (error) {
+        setSessionError(
+          error instanceof Error
+            ? `No se pudo actualizar la preferencia del dispositivo: ${error.message}`
+            : 'No se pudo actualizar la preferencia del dispositivo.',
+        )
+      }
+      void lockSession()
+    })
+    logoutSyncRef.current = sync
+    setCrossTabLogoutSyncAvailable(sync.transportAvailable)
+    return () => {
+      sync.close()
+      setCrossTabLogoutSyncAvailable(false)
+      if (logoutSyncRef.current === sync) logoutSyncRef.current = null
+    }
+  }, [lockSession])
+
+  useEffect(() => {
+    if (session) logoutBroadcastedRef.current = false
+  }, [session])
+
+  useEffect(() => {
+    if (!session) return
+    let active = true
+    const validateSession = async () => {
+      const isCurrent = await isAuthSessionCurrent(session)
+      if (
+        active &&
+        !isCurrent &&
+        useAuthStore.getState().session === session
+      ) {
+        void lockSession('La sesión dejó de estar vigente. Conecta de nuevo para continuar.')
+      }
+    }
+    const interval = window.setInterval(() => {
+      void validateSession()
+    }, 2_000)
+    void validateSession()
+    return () => {
+      active = false
+      window.clearInterval(interval)
+    }
+  }, [lockSession, session])
 
   useEffect(() => {
     if (!session || inactivityTimeout === 0) return
@@ -238,7 +343,7 @@ function AppLayout() {
 
   const onLogout = () => {
     setSessionError('')
-    void lockSession('', true)
+    void lockSession('', true, true)
   }
 
   const requireAuth = () => {

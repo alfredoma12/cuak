@@ -100,7 +100,7 @@ export function useNostrPublish(sessionOverride?: AuthSession) {
         callbacks.onOptimistic?.(event)
         try {
           const destinations = await publishDestinations(template, callbacks.onWarning)
-          await sendSignedEvent(destinations, event)
+          await sendSignedEvent(destinations, event, session)
           return event
         } catch (error) {
           callbacks.onRollback?.(event)
@@ -127,7 +127,7 @@ export function useNostrPublish(sessionOverride?: AuthSession) {
         callbacks.onOptimistic?.(event)
         try {
           const destinations = await publishDestinations(event, callbacks.onWarning)
-          await sendSignedEvent(destinations, event)
+          await sendSignedEvent(destinations, event, session)
           return event
         } catch (error) {
           callbacks.onRollback?.(event)

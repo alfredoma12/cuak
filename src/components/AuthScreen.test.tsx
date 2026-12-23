@@ -1,6 +1,6 @@
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AuthScreen } from './AuthScreen'
+import { AuthScreen, isNip46ConnectionCancelled } from './AuthScreen'
 import { shouldEnableNeonGlyphs } from './NeonGlyphs/neonGlyphsSupport'
 import { saveEncryptedVault } from '../lib/auth/vault'
 
@@ -18,6 +18,17 @@ afterEach(() => {
 })
 
 describe('AuthScreen y el fondo WebGL opcional', () => {
+  it('detecta cancelación antes y durante una conexión NIP-46', () => {
+    const before = new AbortController()
+    expect(isNip46ConnectionCancelled(before.signal)).toBe(false)
+    before.abort()
+    expect(isNip46ConnectionCancelled(before.signal)).toBe(true)
+
+    const whilePending = new AbortController()
+    expect(isNip46ConnectionCancelled(whilePending.signal)).toBe(false)
+    whilePending.abort()
+    expect(isNip46ConnectionCancelled(whilePending.signal)).toBe(true)
+  })
   it('renderiza la pantalla de entrada cuando WebGL2 no está disponible', () => {
     expect(shouldEnableNeonGlyphs({
       reducedMotion: false,
