@@ -198,7 +198,7 @@ export function MobileAccountMenu({
                 href={FEEDBACK_MAILTO}
                 onClick={() => closeMenu()}
               >
-                <MessageCircle aria-hidden="true" size={19} />Contacto y comentarios
+                <MessageCircle aria-hidden="true" size={19} />Enviar comentarios
               </a>
               {!isTwa && getCurrentDevicePlatform() !== 'ios' && (
                 <div className="mobile-account-install">
