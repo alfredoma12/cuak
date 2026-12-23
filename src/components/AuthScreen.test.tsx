@@ -1,6 +1,10 @@
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AuthScreen, isNip46ConnectionCancelled } from './AuthScreen'
+import {
+  AuthScreen,
+  isNip46ConnectionCancelled,
+  readFormInput,
+} from './AuthScreen'
 import { shouldEnableNeonGlyphs } from './NeonGlyphs/neonGlyphsSupport'
 import { saveEncryptedVault } from '../lib/auth/vault'
 
@@ -18,6 +22,38 @@ afterEach(() => {
 })
 
 describe('AuthScreen y el fondo WebGL opcional', () => {
+  it('captura FormData mientras currentTarget sigue apuntando al formulario', async () => {
+    const form = { tagName: 'FORM' } as HTMLFormElement
+    const values = new Map([['password', 'password del usuario']])
+    let activeForm: HTMLFormElement | null = form
+    let receivedForm: HTMLFormElement | null = null
+    vi.stubGlobal(
+      'FormData',
+      class {
+        constructor(target: HTMLFormElement) {
+          receivedForm = target
+        }
+
+        get(name: string) {
+          return values.get(name) ?? null
+        }
+      },
+    )
+    const event = {
+      get currentTarget() {
+        if (!activeForm) throw new Error('currentTarget ya no está disponible.')
+        return activeForm
+      },
+    }
+
+    const input = readFormInput(event, 'password')
+    activeForm = null
+    await Promise.resolve()
+
+    expect(input).toBe('password del usuario')
+    expect(receivedForm).toBe(form)
+  })
+
   it('detecta cancelación antes y durante una conexión NIP-46', () => {
     const before = new AbortController()
     expect(isNip46ConnectionCancelled(before.signal)).toBe(false)

@@ -66,6 +66,14 @@ export function isNip46ConnectionCancelled(signal?: AbortSignal): boolean {
   return signal?.aborted === true
 }
 
+export function readFormInput(
+  event: Pick<FormEvent<HTMLFormElement>, 'currentTarget'>,
+  name: string,
+): string {
+  const form = event.currentTarget
+  return String(new FormData(form).get(name) ?? '')
+}
+
 async function captureAuthSessionAttempt(): Promise<AuthSessionAttempt> {
   const generation = getAuthSessionGeneration()
   if (getSharedAuthLogoutEpoch() === UNKNOWN_SHARED_AUTH_EPOCH) {
@@ -660,8 +668,8 @@ export function AuthScreen({
     if (!vault) return
     setError('')
     setBusy(true)
+    const password = readFormInput(event, 'password')
     const attempt = await captureAuthSessionAttempt()
-    const password = String(new FormData(event.currentTarget).get('password') ?? '')
     let privateKey: Uint8Array | null = null
 
     try {
@@ -822,8 +830,8 @@ export function AuthScreen({
     event.preventDefault()
     setError('')
     setBusy(true)
+    const input = readFormInput(event, 'bunkerUri').trim()
     const attempt = await captureAuthSessionAttempt()
-    const input = String(new FormData(event.currentTarget).get('bunkerUri') ?? '').trim()
     const clientKey = generateSecretKey()
     const pool = new SimplePool()
     let signer: BunkerSigner | null = null
